@@ -150,16 +150,16 @@ export function SchemaBuilderTab({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 rounded-xl border border-zinc-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-3">
-          <div className="flex rounded-lg border border-zinc-200 p-0.5">
+          <div className="flex rounded-[26px] border border-border bg-muted p-0.5">
             <button
               type="button"
               onClick={() => switchMode("visual")}
-              className={`rounded-md px-3 py-1 text-xs font-medium ${
+              className={`rounded-[22px] px-3 py-1 text-xs font-semibold ${
                 editorMode === "visual"
-                  ? "bg-zinc-950 text-white"
-                  : "text-zinc-600 hover:text-zinc-950"
+                  ? "bg-card text-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
               }`}
             >
               Visual
@@ -167,10 +167,10 @@ export function SchemaBuilderTab({
             <button
               type="button"
               onClick={() => switchMode("json")}
-              className={`rounded-md px-3 py-1 text-xs font-medium ${
+              className={`rounded-[22px] px-3 py-1 text-xs font-semibold ${
                 editorMode === "json"
-                  ? "bg-zinc-950 text-white"
-                  : "text-zinc-600 hover:text-zinc-950"
+                  ? "bg-card text-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
               }`}
             >
               JSON
@@ -180,7 +180,7 @@ export function SchemaBuilderTab({
           <select
             value={validationMode}
             onChange={(e) => setValidationMode(e.target.value as ValidationMode)}
-            className="h-8 rounded-lg border border-zinc-200 bg-white px-2.5 text-xs font-medium text-zinc-900 outline-none focus:border-zinc-900"
+            className="h-8 rounded-[26px] border border-border bg-card px-3 text-xs font-semibold text-foreground outline-none focus:border-primary"
           >
             {VALIDATION_MODES.map((m) => (
               <option key={m} value={m}>
@@ -213,19 +213,19 @@ export function SchemaBuilderTab({
           value={jsonDraft}
           onChange={(e) => setJsonDraft(e.target.value)}
           spellCheck={false}
-          className="h-96 w-full rounded-xl border border-zinc-800 bg-zinc-950 p-4 font-mono text-xs leading-relaxed text-zinc-100 outline-none"
+          className="h-96 w-full rounded-2xl border border-border bg-card p-4 font-mono text-xs leading-relaxed text-foreground outline-none focus:border-primary"
         />
       ) : (
         <div className="space-y-3">
           {fields.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-zinc-300 bg-white p-10 text-center text-sm text-zinc-500">
+            <div className="rounded-2xl border border-dashed border-border bg-card p-10 text-center text-sm text-muted-foreground">
               No fields defined. Add a field to compile a strict Zod validator for this endpoint.
             </div>
           ) : (
             fields.map((field, index) => (
               <div
                 key={`${index}-${field.key}`}
-                className="rounded-xl border border-zinc-200 bg-white p-4"
+                className="rounded-2xl border border-border bg-card p-4"
               >
                 <div className="grid gap-3 sm:grid-cols-12">
                   <div className="sm:col-span-3">
@@ -342,24 +342,24 @@ export function SchemaBuilderTab({
         </div>
       )}
 
-      <div className="space-y-3 rounded-xl border border-zinc-200 bg-white p-5">
+      <div className="space-y-3 rounded-2xl border border-border bg-card p-5">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h3 className="text-sm font-semibold text-zinc-950">Integration Snippets</h3>
-            <p className="text-xs text-zinc-500">
+            <h3 className="text-sm font-bold text-foreground">Integration Snippets</h3>
+            <p className="text-xs text-muted-foreground">
               Auto-generated from your current schema fields.
             </p>
           </div>
-          <div className="flex flex-wrap gap-1 rounded-lg border border-zinc-200 p-0.5">
+          <div className="flex flex-wrap gap-1 rounded-[26px] border border-border bg-muted p-0.5">
             {(["env", "react", "proxy", "html"] as SnippetKind[]).map((k) => (
               <button
                 key={k}
                 type="button"
                 onClick={() => setSnippetTab(k)}
-                className={`rounded-md px-2.5 py-1 text-xs font-medium uppercase ${
+                className={`rounded-[22px] px-3 py-1 text-xs font-semibold uppercase ${
                   snippetTab === k
-                    ? "bg-zinc-950 text-white"
-                    : "text-zinc-600 hover:text-zinc-950"
+                    ? "bg-card text-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
                 }`}
               >
                 {k}

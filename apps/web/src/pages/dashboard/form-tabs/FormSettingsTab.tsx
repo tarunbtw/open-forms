@@ -107,8 +107,8 @@ export function FormSettingsTab({ form }: { form: FormRecord }) {
   return (
     <div className="space-y-6">
       <form onSubmit={handleSave} className="space-y-6">
-        <div className="space-y-4 rounded-xl border border-zinc-200 bg-white p-5">
-          <h3 className="text-sm font-semibold text-zinc-950">General & Allowed Origins</h3>
+        <div className="space-y-4 rounded-2xl border border-border bg-card p-5">
+          <h3 className="text-sm font-bold text-foreground">General & Allowed Origins</h3>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <Label>Form Name</Label>
@@ -149,8 +149,8 @@ export function FormSettingsTab({ form }: { form: FormRecord }) {
           </label>
         </div>
 
-        <div className="space-y-4 rounded-xl border border-zinc-200 bg-white p-5">
-          <h3 className="text-sm font-semibold text-zinc-950">Anti-Bot & Rate Limiting</h3>
+        <div className="space-y-4 rounded-2xl border border-border bg-card p-5">
+          <h3 className="text-sm font-bold text-foreground">Anti-Bot & Rate Limiting</h3>
           <div className="grid gap-4 sm:grid-cols-3">
             <div>
               <Label>Honeypot Field Name</Label>
@@ -210,9 +210,9 @@ export function FormSettingsTab({ form }: { form: FormRecord }) {
           )}
         </div>
 
-        <div className="space-y-4 rounded-xl border border-zinc-200 bg-white p-5">
+        <div className="space-y-4 rounded-2xl border border-border bg-card p-5">
           <div>
-            <h3 className="text-sm font-semibold text-zinc-950">
+            <h3 className="text-sm font-bold text-foreground">
               Owner Email Notifications (No Submitter Emails)
             </h3>
             <p className="text-xs text-zinc-500">
@@ -256,8 +256,8 @@ export function FormSettingsTab({ form }: { form: FormRecord }) {
           </div>
         </div>
 
-        <div className="space-y-4 rounded-xl border border-zinc-200 bg-white p-5">
-          <h3 className="text-sm font-semibold text-zinc-950">Privacy & Retention</h3>
+        <div className="space-y-4 rounded-2xl border border-border bg-card p-5">
+          <h3 className="text-sm font-bold text-foreground">Privacy & Retention</h3>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <Label>Retention Days (blank = plan default)</Label>
@@ -291,8 +291,8 @@ export function FormSettingsTab({ form }: { form: FormRecord }) {
         </div>
       </form>
 
-      <div className="space-y-3 rounded-xl border border-zinc-200 bg-white p-5">
-        <h3 className="text-sm font-semibold text-zinc-950">Publishable Browser Key</h3>
+      <div className="space-y-3 rounded-2xl border border-border bg-card p-5">
+        <h3 className="text-sm font-bold text-foreground">Publishable Browser Key</h3>
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <code className="break-all rounded-lg bg-zinc-50 px-3 py-2 font-mono text-xs text-zinc-800 border border-zinc-200">
             {form.publishableKey}

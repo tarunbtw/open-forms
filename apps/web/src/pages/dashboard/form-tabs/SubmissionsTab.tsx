@@ -259,7 +259,7 @@ export function SubmissionsTab({
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap gap-1 rounded-lg border border-zinc-200 bg-white p-1">
+        <div className="flex flex-wrap gap-1 rounded-[26px] border border-border bg-card p-1">
           {tabs.map((tab) => (
             <button
               key={tab.id}
@@ -269,10 +269,10 @@ export function SubmissionsTab({
                 setPage(1);
                 setSelectedIds(new Set());
               }}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+              className={`rounded-[22px] px-3 py-1.5 text-xs font-semibold transition-colors ${
                 statusTab === tab.id
-                  ? "bg-zinc-950 text-white"
-                  : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950"
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
               }`}
             >
               {tab.label}
@@ -390,15 +390,15 @@ export function SubmissionsTab({
         </div>
       )}
 
-      <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
+      <div className="overflow-hidden rounded-2xl border border-border bg-card">
         {items.length === 0 ? (
-          <div className="px-5 py-14 text-center text-sm text-zinc-500">
-            No submissions in <span className="font-medium capitalize text-zinc-800">{statusTab}</span>.
+          <div className="px-5 py-14 text-center text-sm text-muted-foreground">
+            No submissions in <span className="font-semibold capitalize text-foreground">{statusTab}</span>.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[680px] text-left text-sm">
-              <thead className="border-b border-zinc-200 bg-zinc-50 text-xs text-zinc-500">
+              <thead className="border-b border-border bg-muted/50 text-xs font-semibold text-muted-foreground">
                 {table.getHeaderGroups().map((hg) => (
                   <tr key={hg.id}>
                     {hg.headers.map((header) => (
@@ -411,7 +411,7 @@ export function SubmissionsTab({
                   </tr>
                 ))}
               </thead>
-              <tbody className="divide-y divide-zinc-100 text-[13px]">
+              <tbody className="divide-y divide-border text-[13px]">
                 {table.getRowModel().rows.map((row) => (
                   <tr
                     key={row.id}
@@ -419,7 +419,7 @@ export function SubmissionsTab({
                       setDecryptSensitive(false);
                       setActiveSubId(row.original.id);
                     }}
-                    className="cursor-pointer transition-colors hover:bg-zinc-50"
+                    className="cursor-pointer transition-colors hover:bg-muted/50"
                   >
                     {row.getVisibleCells().map((cell) => (
                       <td key={cell.id} className="px-4 py-3">
@@ -461,17 +461,17 @@ export function SubmissionsTab({
       </div>
 
       {activeSubId && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-zinc-950/35 backdrop-blur-[1px]">
-          <div className="flex h-full w-full max-w-lg flex-col border-l border-zinc-200 bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4">
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-[1px]">
+          <div className="flex h-full w-full max-w-lg flex-col border-l border-border bg-card shadow-2xl">
+            <div className="flex items-center justify-between border-b border-border px-5 py-4">
               <div>
-                <h3 className="text-sm font-semibold text-zinc-950">Submission Detail</h3>
-                <p className="font-mono text-[11px] text-zinc-500">{activeSubId}</p>
+                <h3 className="text-sm font-bold text-foreground">Submission Detail</h3>
+                <p className="font-mono text-[11px] text-muted-foreground">{activeSubId}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setActiveSubId(null)}
-                className="rounded-md p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900"
+                className="rounded-full p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
               >
                 <X className="h-4 w-4" />
               </button>

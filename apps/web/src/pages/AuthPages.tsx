@@ -2,7 +2,13 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { Github, Loader2 } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
-import { Button, Input, Label, Logo } from "../components/ui/primitives";
+import {
+  Button,
+  Input,
+  Label,
+  Logo,
+  ThemeSegmentedToggle,
+} from "../components/ui/primitives";
 import { authClient, signIn, signUp } from "../lib/auth";
 
 function AuthShell({
@@ -17,16 +23,42 @@ function AuthShell({
   footer: ReactNode;
 }) {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#fafafa] px-4 py-12">
-      <Link to="/" className="mb-8">
-        <Logo />
-      </Link>
-      <div className="w-full max-w-sm rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm">
-        <h1 className="text-xl font-semibold tracking-tight text-zinc-950">{title}</h1>
-        <p className="mt-1 text-xs text-zinc-500">{subtitle}</p>
-        <div className="mt-6">{children}</div>
+    <div className="min-h-screen bg-sidebar p-2 sm:p-4">
+      <div className="relative flex min-h-[calc(100vh-2rem)] flex-col justify-between overflow-hidden rounded-2xl border border-border bg-card">
+        <div className="mx-auto flex w-full max-w-[440px] flex-1 flex-col px-6 pt-12 pb-8 sm:pt-16">
+          <div className="flex items-center justify-between">
+            <Link to="/">
+              <Logo />
+            </Link>
+            <Link
+              to="/docs"
+              className="text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground"
+            >
+              Docs
+            </Link>
+          </div>
+
+          <div className="mt-12">
+            <h1 className="text-[clamp(34px,5vw,48px)] font-normal leading-[1.1] tracking-[-0.03em] text-foreground">
+              {title}
+            </h1>
+            <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{subtitle}</p>
+          </div>
+
+          <div className="mt-8">{children}</div>
+          <div className="mt-6 text-xs text-muted-foreground">{footer}</div>
+        </div>
+
+        <div className="relative mt-6 flex flex-col items-center justify-end overflow-hidden pb-5 pt-16">
+          <div className="pointer-events-none absolute bottom-[-165px] h-[240px] w-[540px] max-w-[130%] rounded-[100%] border border-border bg-muted/40" />
+          <span className="pointer-events-none absolute bottom-12 left-1/2 -translate-x-1/2 rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-bold text-primary-foreground shadow-sm">
+            250 free / mo
+          </span>
+          <div className="relative z-10">
+            <ThemeSegmentedToggle />
+          </div>
+        </div>
       </div>
-      <div className="mt-5 text-xs text-zinc-500">{footer}</div>
     </div>
   );
 }
@@ -48,32 +80,35 @@ function OAuthButtons() {
   };
 
   return (
-    <div className="grid grid-cols-2 gap-2.5">
+    <div className="space-y-2.5">
       <Button
         type="button"
-        variant="secondary"
-        onClick={() => void handleOAuth("github")}
-        disabled={loading !== null}
-      >
-        {loading === "github" ? (
-          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-        ) : (
-          <Github className="h-3.5 w-3.5" />
-        )}
-        GitHub
-      </Button>
-      <Button
-        type="button"
-        variant="secondary"
+        className="w-full"
+        size="lg"
         onClick={() => void handleOAuth("google")}
         disabled={loading !== null}
       >
         {loading === "google" ? (
-          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          <Loader2 className="h-4 w-4 animate-spin" />
         ) : (
-          <span className="text-xs font-semibold">G</span>
+          <span className="text-sm font-bold">G</span>
         )}
-        Google
+        Continue with Google
+      </Button>
+      <Button
+        type="button"
+        variant="bevel"
+        className="w-full"
+        size="lg"
+        onClick={() => void handleOAuth("github")}
+        disabled={loading !== null}
+      >
+        {loading === "github" ? (
+          <Loader2 className="h-4 w-4 animate-spin" />
+        ) : (
+          <Github className="h-4 w-4" />
+        )}
+        Continue with GitHub
       </Button>
     </div>
   );
@@ -106,26 +141,25 @@ export function LoginPage() {
 
   return (
     <AuthShell
-      title="Welcome back"
-      subtitle="Sign in to manage forms, schemas, and submissions."
+      title="A clearer inbox starts here."
+      subtitle="Sign in to manage schemas, keys, webhooks, and submissions."
       footer={
         <>
           No account yet?{" "}
-          <Link to="/signup" className="font-medium text-zinc-950 underline underline-offset-4">
+          <Link to="/signup" className="font-semibold text-foreground underline underline-offset-4">
             Create one
           </Link>
         </>
       }
     >
       <OAuthButtons />
-      <div className="my-5 flex items-center gap-3">
-        <span className="h-px flex-1 bg-zinc-200" />
-        <span className="text-[11px] uppercase tracking-wider text-zinc-400">or</span>
-        <span className="h-px flex-1 bg-zinc-200" />
-      </div>
-      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+      <p className="mt-4 font-mono text-[11px] text-muted-foreground">
+        Or continue with email and password.
+      </p>
+
+      <form onSubmit={(e) => void handleSubmit(e)} className="mt-5 space-y-3.5">
         {error && (
-          <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+          <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-destructive">
             {error}
           </div>
         )}
@@ -144,12 +178,12 @@ export function LoginPage() {
         </div>
         <div>
           <div className="mb-1.5 flex items-center justify-between">
-            <label htmlFor="login-password" className="text-xs font-medium text-zinc-700">
+            <label htmlFor="login-password" className="text-xs font-semibold text-foreground/85">
               Password
             </label>
             <Link
               to="/forgot-password"
-              className="text-[11px] text-zinc-500 hover:text-zinc-950"
+              className="text-[11px] font-medium text-muted-foreground hover:text-foreground"
             >
               Forgot?
             </Link>
@@ -165,9 +199,9 @@ export function LoginPage() {
             onChange={(e) => setPassword(e.target.value)}
           />
         </div>
-        <Button type="submit" className="w-full" disabled={submitting}>
+        <Button type="submit" variant="secondary" className="w-full" size="md" disabled={submitting}>
           {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-          Sign in
+          Sign in with email
         </Button>
       </form>
     </AuthShell>
@@ -208,17 +242,17 @@ export function SignupPage() {
   if (sent) {
     return (
       <AuthShell
-        title="Check your email"
+        title="Check your email."
         subtitle={`We sent a verification link to ${email}.`}
         footer={
-          <Link to="/login" className="font-medium text-zinc-950 underline underline-offset-4">
+          <Link to="/login" className="font-semibold text-foreground underline underline-offset-4">
             Back to sign in
           </Link>
         }
       >
-        <p className="text-sm leading-relaxed text-zinc-600">
+        <p className="text-sm leading-relaxed text-muted-foreground">
           Open the link in your inbox to verify your email address and unlock your Formsy
-          dashboard.
+          workspace.
         </p>
       </AuthShell>
     );
@@ -226,26 +260,25 @@ export function SignupPage() {
 
   return (
     <AuthShell
-      title="Create your account"
-      subtitle="Free tier includes 250 clean submissions and 3 forms."
+      title="Create your workspace."
+      subtitle="Free tier includes 250 clean submissions and 3 active forms."
       footer={
         <>
           Already have an account?{" "}
-          <Link to="/login" className="font-medium text-zinc-950 underline underline-offset-4">
+          <Link to="/login" className="font-semibold text-foreground underline underline-offset-4">
             Sign in
           </Link>
         </>
       }
     >
       <OAuthButtons />
-      <div className="my-5 flex items-center gap-3">
-        <span className="h-px flex-1 bg-zinc-200" />
-        <span className="text-[11px] uppercase tracking-wider text-zinc-400">or</span>
-        <span className="h-px flex-1 bg-zinc-200" />
-      </div>
-      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+      <p className="mt-4 font-mono text-[11px] text-muted-foreground">
+        Or register with your email address.
+      </p>
+
+      <form onSubmit={(e) => void handleSubmit(e)} className="mt-5 space-y-3.5">
         {error && (
-          <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+          <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-destructive">
             {error}
           </div>
         )}
@@ -289,7 +322,7 @@ export function SignupPage() {
             onChange={(e) => setPassword(e.target.value)}
           />
         </div>
-        <Button type="submit" className="w-full" disabled={submitting}>
+        <Button type="submit" variant="secondary" className="w-full" size="md" disabled={submitting}>
           {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
           Create account
         </Button>
@@ -321,16 +354,16 @@ export function ForgotPasswordPage() {
 
   return (
     <AuthShell
-      title="Reset password"
+      title="Reset password."
       subtitle="Enter your email to receive a password reset link."
       footer={
-        <Link to="/login" className="font-medium text-zinc-950 underline underline-offset-4">
+        <Link to="/login" className="font-semibold text-foreground underline underline-offset-4">
           Back to sign in
         </Link>
       }
     >
       {sent ? (
-        <p className="text-sm text-zinc-600">
+        <p className="text-sm text-muted-foreground">
           If an account exists for {email}, a reset link is on its way.
         </p>
       ) : (
@@ -348,8 +381,8 @@ export function ForgotPasswordPage() {
               onChange={(e) => setEmail(e.target.value)}
             />
           </div>
-          <Button type="submit" className="w-full" disabled={submitting}>
-            {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+          <Button type="submit" className="w-full" size="lg" disabled={submitting}>
+            {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
             Send reset link
           </Button>
         </form>
@@ -390,17 +423,17 @@ export function ResetPasswordPage() {
 
   return (
     <AuthShell
-      title="Set new password"
+      title="Set new password."
       subtitle="Choose a strong password of at least 8 characters."
       footer={
-        <Link to="/login" className="font-medium text-zinc-950 underline underline-offset-4">
+        <Link to="/login" className="font-semibold text-foreground underline underline-offset-4">
           Back to sign in
         </Link>
       }
     >
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
         {error && (
-          <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+          <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-destructive">
             {error}
           </div>
         )}
@@ -417,8 +450,8 @@ export function ResetPasswordPage() {
             onChange={(e) => setPassword(e.target.value)}
           />
         </div>
-        <Button type="submit" className="w-full" disabled={submitting}>
-          {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+        <Button type="submit" className="w-full" size="lg" disabled={submitting}>
+          {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
           Update password
         </Button>
       </form>

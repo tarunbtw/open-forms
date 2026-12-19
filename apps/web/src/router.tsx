@@ -11,6 +11,7 @@ import {
   ResetPasswordPage,
   SignupPage,
 } from "./pages/AuthPages";
+import { DemoPage } from "./pages/DemoPage";
 import { DocsPage } from "./pages/DocsPage";
 import { LandingPage } from "./pages/LandingPage";
 import { PricingPage } from "./pages/PricingPage";
@@ -45,6 +46,12 @@ const docsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/docs",
   component: DocsPage,
+});
+
+const demoRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/demo",
+  component: DemoPage,
 });
 
 const loginRoute = createRoute({
@@ -111,6 +118,7 @@ const routeTree = rootRoute.addChildren([
   landingRoute,
   pricingRoute,
   docsRoute,
+  demoRoute,
   loginRoute,
   signupRoute,
   forgotRoute,

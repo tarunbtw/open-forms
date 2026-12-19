@@ -1,23 +1,26 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
+  Activity,
+  BookOpen,
   CreditCard,
   Inbox,
   KeyRound,
-  LayoutDashboard,
   LogOut,
-  Menu,
   Plus,
-  X,
+  Search,
 } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import {
   Button,
+  CommandPaletteModal,
   Input,
   Label,
   Logo,
   Modal,
+  ThemeSegmentedToggle,
+  type CommandItem,
 } from "../../components/ui/primitives";
 import { signOut, useSession } from "../../lib/auth";
 import { apiRequest } from "../../lib/rpc";
@@ -28,8 +31,9 @@ export function DashboardLayout() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [formName, setFormName] = useState("");
   const [originInput, setOriginInput] = useState("http://localhost:5173");
   const [creating, setCreating] = useState(false);
@@ -40,10 +44,21 @@ export function DashboardLayout() {
     enabled: Boolean(session?.user),
   });
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCmdOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   if (isPending) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#fafafa]">
-        <div className="h-5 w-5 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-950" />
+      <div className="flex min-h-screen items-center justify-center bg-background">
+        <div className="h-5 w-5 animate-spin rounded-full border-2 border-border border-t-primary" />
       </div>
     );
   }
@@ -53,15 +68,33 @@ export function DashboardLayout() {
   }
 
   const navItems = [
-    { to: "/dashboard", label: "Overview", icon: LayoutDashboard, exact: true },
+    { to: "/dashboard", label: "Overview", icon: Activity, exact: true },
     { to: "/dashboard/forms", label: "Forms", icon: Inbox, exact: false },
     { to: "/dashboard/keys", label: "API Keys", icon: KeyRound, exact: false },
     { to: "/dashboard/billing", label: "Billing", icon: CreditCard, exact: false },
   ];
 
+  const commandItems: CommandItem[] = [
+    ...navItems.map((item) => ({
+      id: item.to,
+      group: "Workspace",
+      label: item.label,
+      icon: <item.icon className="h-4 w-4" />,
+      onSelect: () => {
+        void navigate({ to: item.to });
+      },
+    })),
+    {
+      id: "new-form",
+      group: "Actions",
+      label: "Create new form endpoint",
+      icon: <Plus className="h-4 w-4" />,
+      onSelect: () => setCreateOpen(true),
+    },
+  ];
+
   const used = overviewQuery.data?.usage.acceptedCount ?? 0;
   const limit = overviewQuery.data?.plan.monthlySubmissions ?? 250;
-  const pct = Math.min(100, Math.round((used / Math.max(1, limit)) * 100));
 
   const handleCreateForm = async (e: FormEvent) => {
     e.preventDefault();
@@ -102,37 +135,85 @@ export function DashboardLayout() {
     await navigate({ to: "/login" });
   };
 
-  const sidebarContent = (
-    <div className="flex h-full flex-col justify-between">
-      <div>
-        <div className="flex h-14 items-center justify-between border-b border-zinc-200 px-4">
+  return (
+    <div className="min-h-screen bg-background pb-28 text-foreground">
+      <header className="mx-auto flex h-16 max-w-[1200px] items-center justify-between px-5 sm:px-8">
+        <div className="flex items-center gap-3">
           <Link to="/dashboard">
             <Logo />
           </Link>
+          <span className="h-4 w-px bg-border" />
+          <span className="tabular-nums text-xs font-semibold text-muted-foreground">
+            {overviewQuery.data?.plan.name ?? "Free"} · {used.toLocaleString()} /{" "}
+            {limit.toLocaleString()}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => setSidebarOpen(false)}
-            className="rounded-md p-1 text-zinc-400 hover:text-zinc-900 lg:hidden"
+            onClick={() => setCmdOpen(true)}
+            className="hidden h-9 items-center gap-2 rounded-full px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:inline-flex"
           >
-            <X className="h-4 w-4" />
+            <Search className="h-3.5 w-3.5" />
+            <span>Search</span>
+            <span className="font-mono text-[11px] opacity-70">⌘K</span>
           </button>
-        </div>
-
-        <div className="p-3">
-          <Button
-            size="sm"
-            className="w-full justify-center"
-            onClick={() => {
-              setSidebarOpen(false);
-              setCreateOpen(true);
-            }}
+          <Link
+            to="/docs"
+            className="hidden h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:inline-flex"
           >
+            <BookOpen className="h-3.5 w-3.5" />
+            Docs
+          </Link>
+          <Button variant="secondary" size="sm" onClick={() => setCreateOpen(true)}>
             <Plus className="h-3.5 w-3.5" />
-            New Form
+            <span className="hidden sm:inline">New form</span>
           </Button>
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setMenuOpen((v) => !v)}
+              className="h-8 w-8 rounded-full border border-border transition-transform hover:scale-105"
+              style={{
+                background: "linear-gradient(135deg, #ffb96d 0%, #e84c25 100%)",
+              }}
+              aria-label="Account menu"
+            />
+            {menuOpen && (
+              <div className="absolute right-0 top-10 z-50 w-60 rounded-2xl border border-border bg-card p-3 shadow-xl">
+                <div className="border-b border-border pb-2.5">
+                  <p className="truncate text-xs font-bold text-foreground">
+                    {session.user.name}
+                  </p>
+                  <p className="truncate text-[11px] text-muted-foreground">
+                    {session.user.email}
+                  </p>
+                </div>
+                <div className="flex items-center justify-between py-2.5">
+                  <span className="text-xs font-medium text-muted-foreground">Theme</span>
+                  <ThemeSegmentedToggle />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleSignOut()}
+                  className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold text-destructive hover:bg-destructive/10"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  Sign out
+                </button>
+              </div>
+            )}
+          </div>
         </div>
+      </header>
 
-        <nav className="space-y-0.5 px-3">
+      <main className="mx-auto max-w-[1200px] px-5 pt-4 sm:px-8">
+        <Outlet />
+      </main>
+
+      <div className="fixed bottom-4 left-1/2 z-40 -translate-x-1/2">
+        <nav className="floating-deck inline-flex items-center gap-1 rounded-full p-1.5">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = item.exact
@@ -142,96 +223,29 @@ export function DashboardLayout() {
               <Link
                 key={item.to}
                 to={item.to}
-                onClick={() => setSidebarOpen(false)}
-                className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors ${
+                title={item.label}
+                aria-label={item.label}
+                className={
                   active
-                    ? "bg-zinc-950 text-white"
-                    : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950"
-                }`}
+                    ? "inline-flex h-10 items-center gap-2 rounded-[26px] bg-primary px-4 text-xs font-bold text-primary-foreground transition-all"
+                    : "inline-flex h-10 w-10 items-center justify-center rounded-full text-white/70 transition-colors hover:bg-white/10 hover:text-white"
+                }
               >
                 <Icon className="h-4 w-4" />
-                {item.label}
+                {active && <span>{item.label}</span>}
               </Link>
             );
           })}
+          <button
+            type="button"
+            onClick={() => setCreateOpen(true)}
+            title="New form"
+            aria-label="New form"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20"
+          >
+            <Plus className="h-4 w-4" />
+          </button>
         </nav>
-      </div>
-
-      <div className="space-y-3 border-t border-zinc-200 p-4">
-        <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3">
-          <div className="flex items-center justify-between text-[11px] font-medium">
-            <span className="text-zinc-700">
-              {overviewQuery.data?.plan.name ?? "Free"} Quota
-            </span>
-            <span className="tabular-nums text-zinc-500">
-              {used.toLocaleString()} / {limit.toLocaleString()}
-            </span>
-          </div>
-          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-zinc-200">
-            <div
-              className={`h-full rounded-full transition-all ${
-                pct >= 90 ? "bg-rose-600" : pct >= 80 ? "bg-amber-500" : "bg-zinc-950"
-              }`}
-              style={{ width: `${pct}%` }}
-            />
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <p className="truncate text-xs font-medium text-zinc-950">{session.user.name}</p>
-            <p className="truncate text-[11px] text-zinc-500">{session.user.email}</p>
-          </div>
-          <button
-            type="button"
-            onClick={() => void handleSignOut()}
-            title="Sign out"
-            className="rounded-md p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900"
-          >
-            <LogOut className="h-4 w-4" />
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-
-  return (
-    <div className="flex min-h-screen bg-[#fafafa]">
-      <aside className="hidden w-60 shrink-0 border-r border-zinc-200 bg-white lg:block">
-        <div className="sticky top-0 h-screen">{sidebarContent}</div>
-      </aside>
-
-      {sidebarOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div
-            className="fixed inset-0 bg-zinc-950/40"
-            onClick={() => setSidebarOpen(false)}
-          />
-          <aside className="relative w-64 max-w-[80vw] border-r border-zinc-200 bg-white shadow-xl">
-            {sidebarContent}
-          </aside>
-        </div>
-      )}
-
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-zinc-200 bg-white/90 px-4 backdrop-blur-md lg:hidden">
-          <button
-            type="button"
-            onClick={() => setSidebarOpen(true)}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-zinc-200"
-            aria-label="Open sidebar"
-          >
-            <Menu className="h-4 w-4" />
-          </button>
-          <Logo />
-          <Button size="sm" onClick={() => setCreateOpen(true)}>
-            <Plus className="h-3.5 w-3.5" />
-          </Button>
-        </header>
-
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:py-8">
-          <Outlet />
-        </main>
       </div>
 
       <Modal
@@ -242,8 +256,10 @@ export function DashboardLayout() {
       >
         <form onSubmit={(e) => void handleCreateForm(e)} className="space-y-4">
           <div>
-            <Label>Form Name</Label>
+            <Label htmlFor="new-form-name">Form Name</Label>
             <Input
+              id="new-form-name"
+              name="formName"
               required
               placeholder="Contact Sales"
               value={formName}
@@ -251,13 +267,15 @@ export function DashboardLayout() {
             />
           </div>
           <div>
-            <Label>Allowed Origins (comma-separated)</Label>
+            <Label htmlFor="new-form-origins">Allowed Origins (comma-separated)</Label>
             <Input
+              id="new-form-origins"
+              name="origins"
               placeholder="https://acme.dev, http://localhost:5173"
               value={originInput}
               onChange={(e) => setOriginInput(e.target.value)}
             />
-            <p className="mt-1 text-[11px] text-zinc-500">
+            <p className="mt-1 text-[11px] text-muted-foreground">
               Browser requests from unlisted origins are rejected with HTTP 403.
             </p>
           </div>
@@ -271,6 +289,8 @@ export function DashboardLayout() {
           </div>
         </form>
       </Modal>
+
+      <CommandPaletteModal open={cmdOpen} onClose={() => setCmdOpen(false)} items={commandItems} />
     </div>
   );
 }

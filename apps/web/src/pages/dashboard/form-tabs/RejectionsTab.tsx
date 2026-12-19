@@ -26,19 +26,19 @@ export function RejectionsTab({ form }: { form: FormRecord }) {
         </p>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
+      <div className="overflow-hidden rounded-2xl border border-border bg-card">
         {rejections.length === 0 ? (
           <div className="flex flex-col items-center gap-2 px-5 py-12 text-center">
-            <AlertTriangle className="h-6 w-6 text-zinc-300" />
-            <p className="text-sm font-medium text-zinc-900">No rejected requests logged</p>
-            <p className="text-xs text-zinc-500">
+            <AlertTriangle className="h-6 w-6 text-muted-foreground/50" />
+            <p className="text-sm font-bold text-foreground">No rejected requests logged</p>
+            <p className="text-xs text-muted-foreground">
               Any 400, 401, 403, 422, or 429 ingestion response appears here automatically.
             </p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[680px] text-left text-sm">
-              <thead className="border-b border-zinc-200 bg-zinc-50 text-xs text-zinc-500">
+              <thead className="border-b border-border bg-muted/50 text-xs font-semibold text-muted-foreground">
                 <tr>
                   <th className="px-4 py-2.5 font-medium">Status</th>
                   <th className="px-4 py-2.5 font-medium">Reason Code</th>

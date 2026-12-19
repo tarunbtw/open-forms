@@ -78,11 +78,11 @@ export function PlaygroundTab({
     <div className="grid gap-6 lg:grid-cols-2">
       <form
         onSubmit={(e) => void handleSend(e)}
-        className="space-y-4 rounded-xl border border-zinc-200 bg-white p-5"
+        className="space-y-4 rounded-2xl border border-border bg-card p-5"
       >
         <div>
-          <h3 className="text-sm font-semibold text-zinc-950">Live Test Submission</h3>
-          <p className="mt-0.5 text-xs text-zinc-500">
+          <h3 className="text-sm font-bold text-foreground">Live Test Submission</h3>
+          <p className="mt-0.5 text-xs text-muted-foreground">
             Executes the real schema validator, anti-bot scorer, R2 uploader, and outbox pipeline.
           </p>
         </div>
@@ -177,9 +177,9 @@ export function PlaygroundTab({
         </Button>
       </form>
 
-      <div className="space-y-3 rounded-xl border border-zinc-200 bg-white p-5">
+      <div className="space-y-3 rounded-2xl border border-border bg-card p-5">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-zinc-950">Response Inspector</h3>
+          <h3 className="text-sm font-bold text-foreground">Response Inspector</h3>
           {result && (
             <div className="flex items-center gap-2">
               <Badge

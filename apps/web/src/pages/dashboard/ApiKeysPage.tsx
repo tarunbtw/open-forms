@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyRound, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Badge, Button, CopyButton, Input, Label, Modal } from "../../components/ui/primitives";
+import { EmptySocketSticker } from "../../components/ui/stickers";
 import { formatRelativeTime } from "../../lib/config";
 import { apiRequest } from "../../lib/rpc";
 import type { ApiKeyRecord, FormRecord } from "../../lib/types";
@@ -47,8 +48,7 @@ export function ApiKeysPage() {
   });
 
   const revokeMutation = useMutation({
-    mutationFn: (id: string) =>
-      apiRequest(`/api/keys/${id}`, { method: "DELETE" }),
+    mutationFn: (id: string) => apiRequest(`/api/keys/${id}`, { method: "DELETE" }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["api-keys"] });
       toast.success("API key revoked");
@@ -76,45 +76,45 @@ export function ApiKeysPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-zinc-950">API Keys</h1>
-          <p className="mt-1 text-sm text-zinc-500">
+          <h1 className="text-4xl font-bold tracking-[-0.035em] text-foreground">API Keys</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
             Secret keys (<span className="font-mono text-xs">fms_sk_live_*</span>) are hashed with
             SHA-256 at rest and shown only once.
           </p>
         </div>
         <Button size="sm" onClick={() => setCreateOpen(true)}>
           <Plus className="h-3.5 w-3.5" />
-          Create Secret Key
+          Create secret key
         </Button>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
+      <div className="overflow-hidden rounded-2xl border border-border bg-card">
         {keys.length === 0 ? (
-          <div className="flex flex-col items-center gap-2 px-5 py-12 text-center">
-            <KeyRound className="h-6 w-6 text-zinc-300" />
-            <p className="text-sm font-medium text-zinc-900">No secret API keys yet</p>
-            <p className="max-w-sm text-xs text-zinc-500">
-              Create one to authenticate backend proxy submissions from server routes or
-              microservices via <span className="font-mono">FORMSY_SECRET_KEY</span>.
+          <div className="flex flex-col items-center gap-3 px-5 py-14 text-center">
+            <EmptySocketSticker />
+            <p className="text-sm font-bold text-foreground">No secret API keys yet</p>
+            <p className="max-w-sm text-xs text-muted-foreground">
+              Create one to authenticate backend proxy submissions via{" "}
+              <span className="font-mono">FORMSY_SECRET_KEY</span>.
             </p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[600px] text-left text-sm">
-              <thead className="border-b border-zinc-200 bg-zinc-50 text-xs text-zinc-500">
+              <thead className="border-b border-border bg-muted/50 text-xs font-semibold text-muted-foreground">
                 <tr>
-                  <th className="px-5 py-2.5 font-medium">Name</th>
-                  <th className="px-5 py-2.5 font-medium">Prefix</th>
-                  <th className="px-5 py-2.5 font-medium">Scope</th>
-                  <th className="px-5 py-2.5 font-medium">Last used</th>
-                  <th className="px-5 py-2.5 text-right font-medium">Action</th>
+                  <th className="px-5 py-3">Name</th>
+                  <th className="px-5 py-3">Prefix</th>
+                  <th className="px-5 py-3">Scope</th>
+                  <th className="px-5 py-3">Last used</th>
+                  <th className="px-5 py-3 text-right">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-100 text-[13px]">
+              <tbody className="divide-y divide-border text-[13px]">
                 {keys.map((k) => (
                   <tr key={k.id}>
-                    <td className="px-5 py-3 font-medium text-zinc-950">{k.name}</td>
-                    <td className="px-5 py-3 font-mono text-xs text-zinc-600">
+                    <td className="px-5 py-3 font-semibold text-foreground">{k.name}</td>
+                    <td className="px-5 py-3 font-mono text-xs text-muted-foreground">
                       {k.keyPrefix}••••
                     </td>
                     <td className="px-5 py-3">
@@ -124,7 +124,7 @@ export function ApiKeysPage() {
                           : "All forms"}
                       </Badge>
                     </td>
-                    <td className="px-5 py-3 text-xs text-zinc-500">
+                    <td className="px-5 py-3 text-xs text-muted-foreground">
                       {k.lastUsedAt ? formatRelativeTime(k.lastUsedAt) : "Never"}
                     </td>
                     <td className="px-5 py-3 text-right">
@@ -132,7 +132,7 @@ export function ApiKeysPage() {
                         variant="ghost"
                         size="sm"
                         onClick={() => revokeMutation.mutate(k.id)}
-                        className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                        className="text-destructive hover:bg-destructive/10"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         Revoke
@@ -154,8 +154,10 @@ export function ApiKeysPage() {
       >
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <Label>Key Name</Label>
+            <Label htmlFor="api-key-name">Key Name</Label>
             <Input
+              id="api-key-name"
+              name="keyName"
               required
               placeholder="Next.js Production Proxy"
               value={name}
@@ -165,28 +167,21 @@ export function ApiKeysPage() {
           {forms.length > 0 && (
             <div>
               <Label>Restrict to specific forms (optional)</Label>
-              <div className="max-h-40 space-y-1.5 overflow-y-auto rounded-lg border border-zinc-200 p-2.5">
+              <div className="max-h-40 space-y-1.5 overflow-y-auto rounded-xl border border-border p-3">
                 {forms.map((form) => (
-                  <label
-                    key={form.id}
-                    className="flex items-center gap-2 text-xs text-zinc-700"
-                  >
+                  <label key={form.id} className="flex items-center gap-2 text-xs text-foreground">
                     <input
                       type="checkbox"
                       checked={scopedFormIds.includes(form.id)}
                       onChange={() => toggleFormScope(form.id)}
-                      className="rounded border-zinc-300"
                     />
                     <span>{form.name}</span>
-                    <span className="font-mono text-[11px] text-zinc-400">
+                    <span className="font-mono text-[11px] text-muted-foreground">
                       {form.publicId}
                     </span>
                   </label>
                 ))}
               </div>
-              <p className="mt-1 text-[11px] text-zinc-500">
-                Leave unchecked to allow all forms on your account.
-              </p>
             </div>
           )}
           <div className="flex justify-end gap-2 pt-2">
@@ -207,8 +202,8 @@ export function ApiKeysPage() {
         onClose={() => setRevealedKey(null)}
       >
         <div className="space-y-4">
-          <div className="flex items-center justify-between gap-2 rounded-lg border border-zinc-200 bg-zinc-50 p-3">
-            <code className="break-all font-mono text-xs text-zinc-950">
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-muted/50 p-3">
+            <code className="break-all font-mono text-xs text-foreground">
               {revealedKey ?? ""}
             </code>
             <CopyButton value={revealedKey ?? ""} />
