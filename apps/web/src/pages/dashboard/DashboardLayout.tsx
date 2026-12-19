@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
+import { Link, Navigate, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   CreditCard,
   Inbox,
@@ -49,8 +49,7 @@ export function DashboardLayout() {
   }
 
   if (!session?.user) {
-    void navigate({ to: "/login" });
-    return null;
+    return <Navigate to="/login" replace />;
   }
 
   const navItems = [

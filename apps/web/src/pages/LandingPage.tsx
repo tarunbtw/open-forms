@@ -30,7 +30,11 @@ const PREVIEW_TABS: Record<PreviewTab, { label: string; filename: string; code: 
     { "key": "name", "type": "text", "required": true },
     { "key": "email", "type": "email", "required": true },
     { "key": "phone", "type": "phone", "sensitive": true },
-    { "key": "brief", "type": "file", "constraints": { "maxFileBytes": 5242880 } }
+    {
+      "key": "brief",
+      "type": "file",
+      "constraints": { "maxFileBytes": 5242880 }
+    }
   ]
 }`,
   },
@@ -63,21 +67,21 @@ const PREVIEW_TABS: Record<PreviewTab, { label: string; filename: string; code: 
 }`,
   },
   response: {
-    label: "422 / 200 Response",
+    label: "Responses",
     filename: "response.json",
     code: `{
-  "id": "8e4f91a2-7c0d-4b22-91f4-d35e67c9b810",
-  "status": "accepted",
-  "createdAt": "2026-12-19T18:10:00.000Z"
-}
-
-{
-  "error": {
-    "code": "VALIDATION_FAILED",
-    "message": "Submission failed schema validation",
-    "fieldErrors": {
-      "email": ["Email must be a valid email address"],
-      "unexpected": ["Unknown field is not defined in form schema"]
+  "ok_200": {
+    "id": "8e4f91a2-7c0d-4b22-91f4-d35e67c9b810",
+    "status": "accepted",
+    "createdAt": "2026-12-19T18:10:00.000Z"
+  },
+  "error_422": {
+    "error": {
+      "code": "VALIDATION_FAILED",
+      "fieldErrors": {
+        "email": ["Must be a valid email address"],
+        "extra": ["Unknown field in strict mode"]
+      }
     }
   }
 }`,
@@ -153,7 +157,7 @@ export function LandingPage() {
         <section className="grid-backdrop relative border-b border-zinc-200/80">
           <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 lg:py-24">
             <div className="grid items-center gap-12 lg:grid-cols-12">
-              <div className="lg:col-span-6">
+              <div className="min-w-0 lg:col-span-6">
                 <Badge tone="neutral" className="mb-5 bg-white">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                   Cloudflare Workers · Neon Postgres · R2
@@ -197,16 +201,16 @@ export function LandingPage() {
                 </div>
               </div>
 
-              <div className="lg:col-span-6">
-                <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm">
-                  <div className="flex items-center justify-between border-b border-zinc-200 bg-zinc-50 px-3 py-2">
+              <div className="min-w-0 lg:col-span-6">
+                <div className="max-w-full overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm">
+                  <div className="flex items-center justify-between overflow-x-auto border-b border-zinc-200 bg-zinc-50 px-3 py-2">
                     <div className="flex flex-wrap gap-1">
                       {(Object.keys(PREVIEW_TABS) as PreviewTab[]).map((tab) => (
                         <button
                           key={tab}
                           type="button"
                           onClick={() => setActiveTab(tab)}
-                          className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                          className={`whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                             activeTab === tab
                               ? "bg-zinc-950 text-white"
                               : "text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-950"
@@ -217,7 +221,7 @@ export function LandingPage() {
                       ))}
                     </div>
                   </div>
-                  <div className="p-3">
+                  <div className="min-w-0 p-3">
                     <CodeBlock code={current.code} filename={current.filename} />
                   </div>
                 </div>

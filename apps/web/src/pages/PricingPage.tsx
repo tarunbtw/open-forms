@@ -38,7 +38,9 @@ export function PricingPage() {
                   </span>
                 )}
               </div>
-              <p className="mt-1.5 text-xs text-zinc-500">{plan.tagline}</p>
+              <p className="mt-1.5 min-h-[2.5rem] text-xs leading-relaxed text-zinc-500">
+                {plan.tagline}
+              </p>
 
               <div className="mt-6 flex items-baseline gap-1">
                 <span className="tabular-nums text-4xl font-semibold tracking-tight">
@@ -68,7 +70,10 @@ export function PricingPage() {
           ))}
         </div>
 
-        <div className="mt-14 overflow-x-auto rounded-2xl border border-zinc-200 bg-white">
+        <p className="mt-12 mb-2 text-right text-[11px] text-zinc-500 sm:hidden">
+          Swipe table to compare all tiers →
+        </p>
+        <div className="overflow-x-auto rounded-2xl border border-zinc-200 bg-white sm:mt-14">
           <table className="w-full min-w-[600px] text-left text-sm">
             <thead className="border-b border-zinc-200 bg-zinc-50 text-xs uppercase tracking-wider text-zinc-500">
               <tr>

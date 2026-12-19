@@ -1,4 +1,9 @@
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
+import type {
+  ButtonHTMLAttributes,
+  InputHTMLAttributes,
+  LabelHTMLAttributes,
+  ReactNode,
+} from "react";
 import { Check, Copy, X } from "lucide-react";
 import { useState } from "react";
 import { cn } from "../../lib/config";
@@ -98,12 +103,13 @@ export function Input({
 export function Label({
   children,
   className,
-}: {
-  children: ReactNode;
-  className?: string;
-}) {
+  ...props
+}: LabelHTMLAttributes<HTMLLabelElement>) {
   return (
-    <label className={cn("block text-xs font-medium text-zinc-700 mb-1.5", className)}>
+    <label
+      className={cn("block text-xs font-medium text-zinc-700 mb-1.5", className)}
+      {...props}
+    >
       {children}
     </label>
   );

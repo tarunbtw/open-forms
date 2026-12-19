@@ -130,8 +130,10 @@ export function LoginPage() {
           </div>
         )}
         <div>
-          <Label>Email</Label>
+          <Label htmlFor="login-email">Email</Label>
           <Input
+            id="login-email"
+            name="email"
             type="email"
             required
             autoComplete="email"
@@ -142,7 +144,9 @@ export function LoginPage() {
         </div>
         <div>
           <div className="mb-1.5 flex items-center justify-between">
-            <label className="text-xs font-medium text-zinc-700">Password</label>
+            <label htmlFor="login-password" className="text-xs font-medium text-zinc-700">
+              Password
+            </label>
             <Link
               to="/forgot-password"
               className="text-[11px] text-zinc-500 hover:text-zinc-950"
@@ -151,6 +155,8 @@ export function LoginPage() {
             </Link>
           </div>
           <Input
+            id="login-password"
+            name="password"
             type="password"
             required
             autoComplete="current-password"
@@ -244,18 +250,23 @@ export function SignupPage() {
           </div>
         )}
         <div>
-          <Label>Name</Label>
+          <Label htmlFor="signup-name">Name</Label>
           <Input
+            id="signup-name"
+            name="name"
             type="text"
             required
+            autoComplete="name"
             placeholder="Alex Mercer"
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
         </div>
         <div>
-          <Label>Email</Label>
+          <Label htmlFor="signup-email">Email</Label>
           <Input
+            id="signup-email"
+            name="email"
             type="email"
             required
             autoComplete="email"
@@ -265,8 +276,10 @@ export function SignupPage() {
           />
         </div>
         <div>
-          <Label>Password</Label>
+          <Label htmlFor="signup-password">Password</Label>
           <Input
+            id="signup-password"
+            name="password"
             type="password"
             required
             minLength={8}
@@ -323,10 +336,13 @@ export function ForgotPasswordPage() {
       ) : (
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
           <div>
-            <Label>Email</Label>
+            <Label htmlFor="forgot-email">Email</Label>
             <Input
+              id="forgot-email"
+              name="email"
               type="email"
               required
+              autoComplete="email"
               placeholder="you@company.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -389,11 +405,14 @@ export function ResetPasswordPage() {
           </div>
         )}
         <div>
-          <Label>New Password</Label>
+          <Label htmlFor="reset-password">New Password</Label>
           <Input
+            id="reset-password"
+            name="password"
             type="password"
             required
             minLength={8}
+            autoComplete="new-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
