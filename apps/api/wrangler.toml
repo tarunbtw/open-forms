@@ -1,0 +1,11 @@
+name = "formsy-api"
+main = "src/index.ts"
+compatibility_date = "2025-09-01"
+compatibility_flags = ["nodejs_compat"]
+
+[[r2_buckets]]
+binding = "FILES_BUCKET"
+bucket_name = "formsy-files"
+
+[triggers]
+crons = ["*/5 * * * *"]
