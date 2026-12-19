@@ -438,7 +438,7 @@ export function LandingPage() {
                   <div className="space-y-2.5">
                     {leftRows.map((row) => (
                       <div key={row.label} className="flex items-center justify-between gap-3">
-                        <div className="relative flex h-9 min-w-0 flex-1 items-center rounded-xl px-3">
+                        <div className="relative flex h-9 min-w-0 flex-1 items-center overflow-hidden rounded-xl bg-muted/35 px-3">
                           <div
                             className="absolute inset-y-0 left-0 rounded-xl bg-muted transition-all duration-300"
                             style={{ width: `${row.pct}%` }}
@@ -483,7 +483,7 @@ export function LandingPage() {
                   <div className="space-y-2.5">
                     {rightRows.map((row) => (
                       <div key={row.label} className="flex items-center justify-between gap-3">
-                        <div className="relative flex h-9 min-w-0 flex-1 items-center rounded-xl px-3">
+                        <div className="relative flex h-9 min-w-0 flex-1 items-center overflow-hidden rounded-xl bg-muted/35 px-3">
                           <div
                             className="absolute inset-y-0 left-0 rounded-xl bg-muted transition-all duration-300"
                             style={{ width: `${row.pct}%` }}
@@ -510,7 +510,7 @@ export function LandingPage() {
                         key={m.id}
                         type="button"
                         onClick={() => setSelectedMetric(m.id)}
-                        className={`min-w-[116px] flex-1 rounded-[16px] px-3.5 py-2.5 text-left transition-colors ${
+                        className={`min-w-[116px] flex-1 rounded-[16px] px-3.5 py-2.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary/60 ${
                           active ? "bg-white/14" : "hover:bg-white/8"
                         }`}
                       >
@@ -624,7 +624,12 @@ export function LandingPage() {
             One backend. Not five services.
           </h2>
 
-          <div className="mt-10 overflow-x-auto">
+          <div className="mt-10 flex items-center justify-between">
+            <span className="text-[11px] font-medium text-muted-foreground sm:hidden">
+              Swipe table to compare →
+            </span>
+          </div>
+          <div className="mt-2 overflow-x-auto sm:mt-8">
             <table className="w-full min-w-[600px] border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-border text-xs font-semibold text-muted-foreground">

@@ -85,10 +85,14 @@ export function buildReactFetchSnippet(
     if (field.type === "file") continue;
     sampleObj[field.key] = buildExampleValue(field);
   }
-  const payloadStr =
+  const rawJson =
     Object.keys(sampleObj).length > 0
       ? JSON.stringify(sampleObj, null, 2)
       : JSON.stringify({ email: "alex@acme.dev", message: "Hello!" }, null, 2);
+  const payloadStr = rawJson
+    .split("\n")
+    .map((line, idx) => (idx === 0 ? line : `  ${line}`))
+    .join("\n");
 
   return `const response = await fetch("${API_BASE_URL}/v1/f/${publicId}", {
   method: "POST",

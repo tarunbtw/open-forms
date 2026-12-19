@@ -150,7 +150,7 @@ export function DemoPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-background pb-36 text-foreground">
+    <div className="min-h-screen bg-background pb-48 text-foreground">
       <header className="mx-auto flex h-16 max-w-[1200px] items-center justify-between px-5 sm:px-8">
         <div className="flex items-center gap-3">
           <Link to="/">
@@ -265,7 +265,7 @@ export function DemoPage() {
                     { name: "Support intake", count: 109, pct: 37 },
                   ].map((item) => (
                     <div key={item.name} className="flex items-center justify-between gap-3">
-                      <div className="relative flex h-9 flex-1 items-center rounded-xl px-3">
+                      <div className="relative flex h-9 flex-1 items-center overflow-hidden rounded-xl bg-muted/35 px-3">
                         <div
                           className="absolute inset-y-0 left-0 rounded-xl bg-muted"
                           style={{ width: `${item.pct}%` }}
@@ -286,7 +286,7 @@ export function DemoPage() {
                     { name: "Excessive links", count: 17, pct: 23 },
                   ].map((item) => (
                     <div key={item.name} className="flex items-center justify-between gap-3">
-                      <div className="relative flex h-9 flex-1 items-center rounded-xl px-3">
+                      <div className="relative flex h-9 flex-1 items-center overflow-hidden rounded-xl bg-muted/35 px-3">
                         <div
                           className="absolute inset-y-0 left-0 rounded-xl bg-muted"
                           style={{ width: `${item.pct}%` }}
@@ -521,6 +521,7 @@ export function DemoPage() {
               <button
                 type="button"
                 onClick={() => setSelectedSub(null)}
+                aria-label="Close submission detail"
                 className="rounded-full p-1 text-muted-foreground hover:bg-muted"
               >
                 <X className="h-4 w-4" />

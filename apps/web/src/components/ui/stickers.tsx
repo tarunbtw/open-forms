@@ -115,10 +115,10 @@ export function BubbleSmileSticker({ className }: { className?: string }) {
 
 export function CodeTagsSticker({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 88 64" fill="none" className={cn("h-14 w-auto", className)}>
+    <svg viewBox="0 0 88 64" fill="none" className={cn("h-14 w-auto text-[#242320] dark:text-[#fafafa]", className)}>
       <path
         d="M27 16L10 32l17 16M61 16l17 16-17 16"
-        stroke="#242320"
+        stroke="currentColor"
         strokeWidth="7"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -182,9 +182,9 @@ export function FlameSticker({ className }: { className?: string }) {
 
 export function SearchOrbSticker({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 36 36" fill="none" className={cn("h-7 w-7", className)}>
-      <circle cx="15" cy="15" r="9" fill="#f3e8ff" stroke="#242320" strokeWidth="2.8" />
-      <path d="M22 22l9 9" stroke="#242320" strokeWidth="3.2" strokeLinecap="round" />
+    <svg viewBox="0 0 36 36" fill="none" className={cn("h-7 w-7 text-[#242320] dark:text-[#fafafa]", className)}>
+      <circle cx="15" cy="15" r="9" fill="#f3e8ff" stroke="currentColor" strokeWidth="2.8" />
+      <path d="M22 22l9 9" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" />
     </svg>
   );
 }

@@ -25,7 +25,7 @@ function AuthShell({
   return (
     <div className="min-h-screen bg-sidebar p-2 sm:p-4">
       <div className="relative flex min-h-[calc(100vh-2rem)] flex-col justify-between overflow-hidden rounded-2xl border border-border bg-card">
-        <div className="mx-auto flex w-full max-w-[440px] flex-1 flex-col px-6 pt-12 pb-8 sm:pt-16">
+        <div className="mx-auto flex w-full max-w-[440px] flex-1 flex-col px-6 pt-8 pb-4 sm:pt-10">
           <div className="flex items-center justify-between">
             <Link to="/">
               <Logo />
@@ -38,18 +38,18 @@ function AuthShell({
             </Link>
           </div>
 
-          <div className="mt-12">
-            <h1 className="text-[clamp(34px,5vw,48px)] font-normal leading-[1.1] tracking-[-0.03em] text-foreground">
+          <div className="mt-8">
+            <h1 className="text-[clamp(32px,4.2vw,42px)] font-normal leading-[1.1] tracking-[-0.03em] text-foreground">
               {title}
             </h1>
-            <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{subtitle}</p>
+            <p className="mt-2.5 text-sm leading-relaxed text-muted-foreground">{subtitle}</p>
           </div>
 
-          <div className="mt-8">{children}</div>
-          <div className="mt-6 text-xs text-muted-foreground">{footer}</div>
+          <div className="mt-6">{children}</div>
+          <div className="mt-4 text-xs text-muted-foreground">{footer}</div>
         </div>
 
-        <div className="relative mt-6 flex flex-col items-center justify-end overflow-hidden pb-5 pt-16">
+        <div className="relative mt-4 flex flex-col items-center justify-end overflow-hidden pb-4 pt-12">
           <div className="pointer-events-none absolute bottom-[-165px] h-[240px] w-[540px] max-w-[130%] rounded-[100%] border border-border bg-muted/40" />
           <span className="pointer-events-none absolute bottom-12 left-1/2 -translate-x-1/2 rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-bold text-primary-foreground shadow-sm">
             250 free / mo
