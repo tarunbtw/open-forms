@@ -442,7 +442,7 @@ export const fileDownloadRoutes = new Hono<{
     );
   }
 
-  return new Response(object.body, {
+  return new Response(object.body as unknown as BodyInit, {
     status: 200,
     headers: {
       "Content-Type": record.mimeType,
