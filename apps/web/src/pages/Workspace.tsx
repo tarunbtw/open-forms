@@ -1,4 +1,10 @@
-import { Link, useNavigate, useParams } from "@tanstack/react-router";
+import {
+  Link,
+  useNavigate,
+  useParams,
+  useRouterState,
+  useSearch,
+} from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowDownToLine,
@@ -8,20 +14,22 @@ import {
   FileText,
   Inbox,
   ChevronRight,
-  Trash2,
+  LayoutGrid,
+  BookOpen,
+  Mail,
+  MailOpen,
+  PanelLeft,
+  ArrowRight,
+  Menu,
+  ArrowUpRight,
+  Clock3,
 } from "lucide-react";
-import { toast } from "sonner";
-import { Brand, ThemeButton, Snippet, Missing } from "./LandingPage";
-import {
-  download,
-  email,
-  loadForms,
-  saveForms,
-  type Form,
-  type Field,
-  type Entry,
-} from "../lib/preview";
-
+import { Brand, ThemeButton, Missing } from "./LandingPage";
+import { download, type Form, type Entry } from "../lib/preview";
+import { useWorkspace } from "../lib/useWorkspace";
+import { Builder } from "./FormBuilder";
+import { Tester, Endpoint } from "./Endpoint";
+import "./workspace.css";
 function Modal({
   title,
   children,
@@ -58,376 +66,488 @@ function Modal({
     </dialog>
   );
 }
+function format(time: number) {
+  return new Date(time).toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+const tabs = ["Inbox", "Schema", "Endpoint", "Test form"];
 export function Workspace() {
+  const { forms, update, query } = useWorkspace();
   const { formId } = useParams({ strict: false });
   const navigate = useNavigate();
-  const [forms, set] = useState(loadForms);
-  const [creating, create] = useState(false);
-  const selected = formId ? forms.find((f) => f.id === formId) : forms[0];
-  if (!selected) return <Missing />;
-  function persist(next: Form[]) {
-    try {
-      saveForms(next);
-    } catch {
-      toast.error("Storage unavailable. Changes will last until refresh.");
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  const search = useSearch({ strict: false }) as { tab?: string };
+  const selected = forms.find((f) => f.id === formId);
+  const creating = path === "/dashboard/new";
+  const inbox = path === "/dashboard/inbox";
+  const home = !selected && !creating && !inbox;
+  const [menu, open] = useState(false);
+  const [collapsed, collapse] = useState(false);
+  const [find, show] = useState(false);
+  const [term, filter] = useState("");
+  const [detail, view] = useState<Entry | null>(null);
+  const [exporting, exportAll] = useState(false);
+  useEffect(() => {
+    function handle(e: KeyboardEvent) {
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        e.key.toLowerCase() === "k" &&
+        !document.querySelector("dialog[open]")
+      ) {
+        e.preventDefault();
+        filter("");
+        show(true);
+      }
     }
-    set(next);
+    window.addEventListener("keydown", handle);
+    return () => window.removeEventListener("keydown", handle);
+  }, []);
+  useEffect(() => {
+    open(false);
+    show(false);
+    view(null);
+    exportAll(false);
+  }, [path]);
+  if (formId && !selected) return <Missing />;
+  const tab = tabs.find((t) => t === search.tab) ?? "Inbox";
+  const all = forms
+    .flatMap((form) => form.entries.map((entry) => ({ entry, form })))
+    .sort((a, b) => b.entry.time - a.entry.time);
+  const unread = all.filter((x) => !x.entry.read).length;
+  const today = all.filter(
+    (x) => new Date(x.entry.time).toDateString() === new Date().toDateString(),
+  ).length;
+  const title =
+    selected?.name ??
+    (creating ? "New form" : inbox ? "All submissions" : "Overview");
+  const url = query.isError
+    ? ""
+    : query.data?.find((f) => f.id === formId)?.path;
+  function go(form: Form, next: string) {
+    void navigate({
+      to: "/dashboard/forms/$formId",
+      params: { formId: form.id },
+      search: { tab: next },
+    });
   }
-  return (
-    <div className="workspace">
-      <header>
-        <Brand />
-        <div className="actions">
-          <Link to="/docs">Docs</Link>
-          <ThemeButton />
-        </div>
-      </header>
-      <div className="desk">
-        <aside>
-          <div className="split">
-            <small>Forms</small>
-            <button
-              className="icon"
-              aria-label="New form"
-              title="New form"
-              onClick={() => create(true)}
-            >
-              <Plus />
-            </button>
-          </div>
-          <div className="forms">
-            {forms.map((f) => (
-              <Link
-                key={f.id}
-                className={f.id === selected.id ? "current" : ""}
-                to="/dashboard/forms/$formId"
-                params={{ formId: f.id }}
-              >
-                <FileText />
-                {f.name}
-                <span>{f.entries.length}</span>
-              </Link>
-            ))}
-          </div>
-          <button className="btn small" onClick={() => create(true)}>
-            <Plus />
-            New form
-          </button>
-        </aside>
-        <Viewer
-          key={selected.id}
-          form={selected}
-          update={(form) =>
-            persist(forms.map((f) => (f.id === form.id ? form : f)))
-          }
-        />
+  function save(form: Form) {
+    update(form);
+    go(form, "Endpoint");
+  }
+  function read(form: Form, entry: Entry) {
+    view(entry);
+    if (!entry.read)
+      update({
+        ...form,
+        entries: form.entries.map((e) =>
+          e === entry ? { ...e, read: true } : e,
+        ),
+      });
+  }
+  const links = (
+    <>
+      <Link className={home ? "chosen" : ""} to="/dashboard">
+        <LayoutGrid />
+        Overview
+      </Link>
+      <Link className={inbox ? "chosen" : ""} to="/dashboard/inbox">
+        <Inbox />
+        Inbox {unread > 0 && <b>{unread}</b>}
+      </Link>
+      <div className="split">
+        <small>Forms</small>
+        <Link aria-label="Create a form" className="icon" to="/dashboard/new">
+          <Plus />
+        </Link>
       </div>
-      {creating && (
-        <Modal title="New form" close={() => create(false)}>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const name = String(
-                new FormData(e.currentTarget).get("name"),
-              ).trim();
-              if (!name) return toast.error("Enter a form name");
-              const id = crypto.randomUUID();
-              persist([{ name, id, fields: [email], entries: [] }, ...forms]);
-              create(false);
-              void navigate({
-                to: "/dashboard/forms/$formId",
-                params: { formId: id },
-              });
+      <div className="form-links">
+        {forms.map((f) => (
+          <Link
+            key={f.id}
+            className={selected === f ? "chosen" : ""}
+            to="/dashboard/forms/$formId"
+            params={{ formId: f.id }}
+          >
+            <FileText />
+            <span>{f.name}</span>
+            <b>{f.entries.length}</b>
+          </Link>
+        ))}
+      </div>
+      <div className="bottom-links">
+        <Link to="/docs">
+          <BookOpen />
+          Documentation <ArrowUpRight />
+        </Link>
+      </div>
+    </>
+  );
+  return (
+    <div className={"studio" + (collapsed ? " folded" : "")}>
+      <aside className="rail">
+        <div className="rail-head">
+          <Brand />
+        </div>
+        {links}
+      </aside>
+      <div className="stage">
+        <header>
+          <button
+            className="icon desktop"
+            aria-label="Toggle sidebar"
+            onClick={() => collapse(!collapsed)}
+          >
+            <PanelLeft />
+          </button>
+          <button
+            className="icon mobile"
+            aria-label="Open navigation"
+            onClick={() => open(true)}
+          >
+            <Menu />
+          </button>
+          <button
+            className="finder"
+            onClick={() => {
+              filter("");
+              show(true);
             }}
           >
-            <label>
-              Form name
-              <input
-                required
-                name="name"
-                maxLength={48}
-                placeholder="Newsletter"
-                autoFocus
-              />
-            </label>
-            <button className="btn primary">Create form</button>
-          </form>
+            <Search />
+            Find a form<kbd>⌘ K</kbd>
+          </button>
+          <div className="actions">
+            <span className="local">
+              {query.isError ? "Browser demo" : "Local demo"}
+            </span>
+            <ThemeButton />
+          </div>
+        </header>
+        <main className="board" key={formId ?? path}>
+          <div className="split title">
+            <div>
+              <h2>{title}</h2>
+              <p>
+                {creating
+                  ? "Define your fields, then create an endpoint to test."
+                  : selected
+                    ? selected.fields.length +
+                      (selected.fields.length === 1
+                        ? " field · "
+                        : " fields · ") +
+                      selected.entries.length +
+                      (selected.entries.length === 1
+                        ? " submission"
+                        : " submissions")
+                    : inbox
+                      ? "Responses across all your forms."
+                      : "Activity across your forms."}
+              </p>
+            </div>
+            {!creating &&
+              (!selected ? (
+                <Link className="btn primary" to="/dashboard/new">
+                  <Plus />
+                  New form
+                </Link>
+              ) : tab === "Inbox" ? (
+                <button
+                  className="btn small"
+                  disabled={!selected.entries.length}
+                  onClick={() => exportAll(true)}
+                >
+                  <ArrowDownToLine />
+                  Export
+                </button>
+              ) : null)}
+          </div>
+          {home && (
+            <>
+              <section className="stats">
+                {(
+                  [
+                    [FileText, "Forms", forms.length],
+                    [MailOpen, "Submissions", all.length],
+                    [Clock3, "Today", today],
+                    [Mail, "Unread", unread],
+                  ] as const
+                ).map(([Icon, label, value]) => (
+                  <div key={label}>
+                    <span>
+                      <Icon />
+                      {label}
+                    </span>
+                    <strong>{value}</strong>
+                  </div>
+                ))}
+              </section>
+              <div className="split section-head">
+                <h3>Forms</h3>
+              </div>
+              <section className="table-box">
+                <div className="form-summary heading">
+                  <span>Name</span>
+                  <span>Fields</span>
+                  <span>Submissions</span>
+                  <span>Last response</span>
+                </div>
+                {forms.map((f) => (
+                  <Link
+                    key={f.id}
+                    className="form-summary"
+                    to="/dashboard/forms/$formId"
+                    params={{ formId: f.id }}
+                  >
+                    <strong>
+                      <FileText />
+                      {f.name}
+                    </strong>
+                    <span>{f.fields.length}</span>
+                    <span>{f.entries.length}</span>
+                    <time>
+                      {f.entries[0]
+                        ? format(f.entries[0].time)
+                        : "No responses"}
+                    </time>
+                    <ChevronRight />
+                  </Link>
+                ))}
+              </section>
+              <div className="split section-head">
+                <h3>Recent submissions</h3>
+                <Link to="/dashboard/inbox">
+                  View inbox <ArrowRight />
+                </Link>
+              </div>
+              <Responses items={all.slice(0, 5)} read={read} compact />
+            </>
+          )}
+          {inbox && <Responses items={all} read={read} />}
+          {creating && (
+            <Builder
+              form={undefined}
+              save={save}
+              cancel={() => void navigate({ to: "/dashboard" })}
+            />
+          )}
+          {selected && (
+            <>
+              <div className="tabs">
+                {tabs.map((t) => (
+                  <button
+                    key={t}
+                    aria-pressed={t === tab}
+                    onClick={() => go(selected, t)}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+              {tab === "Inbox" ? (
+                <Responses
+                  items={all.filter((x) => x.form === selected)}
+                  read={read}
+                  test={() => go(selected, "Test form")}
+                />
+              ) : tab === "Schema" ? (
+                <Builder
+                  form={selected}
+                  save={save}
+                  cancel={() => go(selected, "Inbox")}
+                />
+              ) : query.isPending ? (
+                <p>Preparing endpoint…</p>
+              ) : tab === "Endpoint" ? (
+                <Endpoint
+                  form={selected}
+                  url={url ? location.origin + url : ""}
+                  test={() => go(selected, "Test form")}
+                />
+              ) : (
+                <Tester
+                  form={selected}
+                  url={url ? location.origin + url : ""}
+                  finish={(entry) => {
+                    if (entry)
+                      update({
+                        ...selected,
+                        entries: [entry, ...selected.entries],
+                      });
+                    else void query.refetch();
+                  }}
+                  inbox={() => go(selected, "Inbox")}
+                />
+              )}
+            </>
+          )}
+        </main>
+      </div>
+      {menu && (
+        <Modal title="Workspace" close={() => open(false)}>
+          <div
+            className="mobile-links"
+            onClick={(e) => {
+              if ((e.target as Element).closest("a")) open(false);
+            }}
+          >
+            {links}
+          </div>
+        </Modal>
+      )}
+      {find && (
+        <Modal title="Find a form" close={() => show(false)}>
+          <input
+            ref={(node) => {
+              if (node && !node.value)
+                requestAnimationFrame(() => node.focus());
+            }}
+            placeholder="Search forms"
+            value={term}
+            onChange={(e) => filter(e.target.value)}
+          />
+          <div className="mobile-links">
+            {forms
+              .filter((f) => f.name.toLowerCase().includes(term.toLowerCase()))
+              .map((f) => (
+                <button
+                  key={f.id}
+                  onClick={() => {
+                    show(false);
+                    go(f, "Inbox");
+                  }}
+                >
+                  <FileText />
+                  {f.name}
+                </button>
+              ))}
+            <Link to="/dashboard/new" onClick={() => show(false)}>
+              <Plus />
+              New form
+            </Link>
+          </div>
+        </Modal>
+      )}
+      {detail && (
+        <Modal title="Submission" close={() => view(null)}>
+          <time>{format(detail.time)}</time>
+          {Object.entries(detail.values).map(([k, v]) => (
+            <div className="value" key={k}>
+              <small>{k}</small>
+              {v || "—"}
+            </div>
+          ))}
+        </Modal>
+      )}
+      {exporting && selected && (
+        <Modal title="Export submissions" close={() => exportAll(false)}>
+          <div className="actions">
+            {(["csv", "json"] as const).map((format) => (
+              <button
+                className="btn"
+                key={format}
+                onClick={() => {
+                  download(selected, format);
+                  exportAll(false);
+                }}
+              >
+                Download {format.toUpperCase()}
+              </button>
+            ))}
+          </div>
         </Modal>
       )}
     </div>
   );
 }
-function Viewer({
-  form,
-  update,
+function Responses({
+  items,
+  read,
+  compact,
+  test,
 }: {
-  form: Form;
-  update: (form: Form) => void;
+  items: { form: Form; entry: Entry }[];
+  read: (form: Form, e: Entry) => void;
+  compact?: boolean;
+  test?: () => void;
 }) {
-  const [tab, select] = useState(form.entries.length ? "Inbox" : "Schema");
-  const [query, search] = useState("");
-  const [modal, show] = useState<"export" | "test" | Entry | null>(null);
-  const close = () => show(null);
-  const entries = form.entries.filter((e) =>
-    Object.values(e.values)
-      .join(" ")
-      .toLowerCase()
-      .includes(query.trim().toLowerCase()),
+  const [q, search] = useState("");
+  const [unread, toggle] = useState(false);
+  const rows = items.filter(
+    ({ form, entry }) =>
+      (!unread || !entry.read) &&
+      [form.name, ...Object.values(entry.values)]
+        .join(" ")
+        .toLowerCase()
+        .includes(q.trim().toLowerCase()),
   );
   return (
-    <main className="viewer">
-      <small>Local demo · Sample data only</small>
-      <div className="split">
-        <h2>{form.name}</h2>
-        <button className="btn primary" onClick={() => show("test")}>
-          Test form
-        </button>
-      </div>
-      <div className="tabs">
-        {["Inbox", "Schema", "Endpoint"].map((name) => (
-          <button
-            key={name}
-            aria-pressed={tab === name}
-            onClick={() => select(name)}
-          >
-            {name}
-          </button>
-        ))}
-      </div>
-      {tab === "Inbox" ? (
-        <>
-          <div className="split tools">
-            <label className="search">
-              <Search />
-              <input
-                type="search"
-                aria-label="Search submissions"
-                placeholder="Search submissions"
-                value={query}
-                onChange={(e) => search(e.target.value)}
-              />
-            </label>
-            <button
-              className="btn small"
-              disabled={!form.entries.length}
-              onClick={() => show("export")}
-            >
-              <ArrowDownToLine />
-              Export
-            </button>
-          </div>
-          {entries.map((entry) => {
-            const vals = Object.values(entry.values);
-            return (
-              <button
-                className="row"
-                key={entry.time}
-                onClick={() => {
-                  show(entry);
-                  update({
-                    ...form,
-                    entries: form.entries.map((e) =>
-                      e === entry ? { ...e, read: true } : e,
-                    ),
-                  });
-                }}
-              >
-                <i className={entry.read ? "" : "dot"} />
-                <strong>
-                  {entry.values.name ||
-                    entry.values.email ||
-                    vals[0] ||
-                    "Submission"}
-                </strong>
-                <span>{entry.values.message || vals.slice(1).join(" · ")}</span>
-                <time>
-                  {new Date(entry.time).toLocaleString("en-US", {
-                    month: "short",
-                    day: "numeric",
-                    hour: "numeric",
-                    minute: "2-digit",
-                  })}
-                </time>
-                <ChevronRight />
-              </button>
-            );
-          })}
-          {!entries.length && (
-            <div className="empty">
-              <Inbox />
-              <p>
-                {query
-                  ? "No matching submissions."
-                  : "Your inbox is empty. Try a test submission."}
-              </p>
-            </div>
-          )}
-        </>
-      ) : tab === "Schema" ? (
-        <Editor
-          key={form.id}
-          fields={form.fields}
-          save={(fields) => {
-            update({ ...form, fields });
-            toast.success("Schema saved");
-          }}
-        />
-      ) : (
-        <>
-          <h3>Example endpoint</h3>
-          <p>This URL is illustrative. Use Test form to submit locally.</p>
-          <Snippet code={"POST https://forms.example.com/v1/f/" + form.id} />
-        </>
-      )}
-      {modal && (
-        <Modal
-          close={close}
-          title={
-            modal === "test"
-              ? "Test form"
-              : modal === "export"
-                ? "Export all submissions"
-                : "Submission"
-          }
-        >
-          {modal === "test" ? (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                const data = new FormData(e.currentTarget);
-                const values = Object.fromEntries(
-                  form.fields.map((f) => [f.name, String(data.get(f.name))]),
-                );
-                update({
-                  ...form,
-                  entries: [
-                    { time: Date.now(), read: false, values },
-                    ...form.entries,
-                  ],
-                });
-                search("");
-                select("Inbox");
-                close();
-                toast.success("Saved to your local inbox");
-              }}
-            >
-              {form.fields.map((f) => (
-                <label key={f.name}>
-                  {f.name}
-                  {f.required ? " *" : ""}
-                  {f.type === "textarea" ? (
-                    <textarea name={f.name} required={f.required} />
-                  ) : (
-                    <input name={f.name} required={f.required} type={f.type} />
-                  )}
-                </label>
-              ))}
-              <button className="btn primary">Send test submission</button>
-            </form>
-          ) : modal === "export" ? (
-            <div className="actions">
-              {(["csv", "json"] as const).map((format) => (
-                <button
-                  className="btn"
-                  key={format}
-                  onClick={() => {
-                    download(form, format);
-                    close();
-                  }}
-                >
-                  Download {format.toUpperCase()}
-                </button>
-              ))}
-            </div>
-          ) : (
-            <>
-              <time>{new Date(modal.time).toLocaleString()}</time>
-              {Object.entries(modal.values).map(([k, v]) => (
-                <div className="value" key={k}>
-                  <small>{k}</small>
-                  {v || "—"}
-                </div>
-              ))}
-            </>
-          )}
-        </Modal>
-      )}
-    </main>
-  );
-}
-function Editor({
-  fields,
-  save,
-}: {
-  fields: Field[];
-  save: (fields: Field[]) => void;
-}) {
-  const [rows, set] = useState(fields);
-  function patch(i: number, data: Partial<Field>) {
-    set(rows.map((f, j) => (j === i ? { ...f, ...data } : f)));
-  }
-  return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (new Set(rows.map((f) => f.name)).size !== rows.length)
-          return toast.error("Field names must be unique");
-        save(rows);
-      }}
-    >
-      <p>Existing submissions keep their original fields.</p>
-      {rows.map((f, i) => (
-        <div className="field" key={i}>
-          <input
-            aria-label="Field name"
-            placeholder="Field name"
-            required
-            pattern="[A-Za-z][A-Za-z0-9_]*"
-            title="Start with a letter. Use letters, digits and underscores."
-            value={f.name}
-            onChange={(e) => patch(i, { name: e.target.value })}
-          />
-          <select
-            aria-label="Field type"
-            value={f.type}
-            onChange={(e) => patch(i, { type: e.target.value })}
-          >
-            {["text", "email", "number", "textarea", "url", "date"].map((t) => (
-              <option key={t}>{t}</option>
-            ))}
-          </select>
-          <label>
+    <>
+      {!compact && (
+        <div className="split tools">
+          <label className="search">
+            <Search />
             <input
-              type="checkbox"
-              checked={f.required}
-              onChange={(e) => patch(i, { required: e.target.checked })}
+              type="search"
+              aria-label="Search submissions"
+              placeholder="Search submissions"
+              value={q}
+              onChange={(e) => search(e.target.value)}
             />
-            Required
           </label>
           <button
-            type="button"
-            className="icon"
-            disabled={rows.length === 1}
-            aria-label="Remove field"
-            onClick={() => set(rows.filter((_, j) => j !== i))}
+            className="btn small"
+            aria-pressed={unread}
+            onClick={() => toggle(!unread)}
           >
-            <Trash2 />
+            Unread
           </button>
         </div>
-      ))}
-      <div className="actions">
-        <button
-          type="button"
-          className="btn"
-          onClick={() => set([...rows, { ...email, type: "text", name: "" }])}
-        >
-          <Plus />
-          Add field
-        </button>
-        <button className="btn primary" disabled={fields === rows}>
-          Save schema
-        </button>
-      </div>
-    </form>
+      )}
+      <section className="table-box">
+        {rows.map(({ form, entry }) => {
+          const vals = Object.values(entry.values);
+          return (
+            <button
+              className="row"
+              key={entry.id ?? form.id + entry.time}
+              onClick={() => read(form, entry)}
+            >
+              <i className={entry.read ? "" : "dot"} />
+              <strong>
+                {entry.values.name ||
+                  entry.values.email ||
+                  vals[0] ||
+                  "Submission"}
+              </strong>
+              <span>
+                {!test && <b>{form.name}</b>}
+                {entry.values.message || vals.slice(1).join(" · ")}
+              </span>
+              <time>{format(entry.time)}</time>
+              <ChevronRight />
+            </button>
+          );
+        })}
+        {!rows.length && (
+          <div className="empty">
+            <Inbox />
+            <p>
+              {items.length
+                ? "No matching submissions."
+                : "Your inbox is empty."}
+            </p>
+            {test && !items.length && (
+              <button className="btn" onClick={test}>
+                Test form <ArrowRight />
+              </button>
+            )}
+          </div>
+        )}
+      </section>
+    </>
   );
 }

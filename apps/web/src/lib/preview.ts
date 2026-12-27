@@ -1,17 +1,20 @@
-export type Field = { name: string; type: string; required: boolean };
+import type { Field } from "./localSchema";
+export type { Field } from "./localSchema";
 export type Entry = {
+  id?: string;
   time: number;
   values: Record<string, string>;
   read: boolean;
 };
 export type Form = {
+  version?: number;
   id: string;
   name: string;
   fields: Field[];
   entries: Entry[];
 };
 const key = "open-forms.demo.v1";
-export const email = { name: "email", type: "email", required: true };
+export const email: Field = { name: "email", type: "email", required: true };
 export function loadForms(): Form[] {
   try {
     const saved = localStorage.getItem(key);

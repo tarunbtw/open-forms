@@ -1,5 +1,15 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, ArrowUpRight, Sun, Moon, Copy, Check } from "lucide-react";
+import { email } from "../lib/preview";
+import { validate } from "../lib/localSchema";
+import {
+  Mail,
+  ArrowRight,
+  ArrowUpRight,
+  Sun,
+  Moon,
+  Copy,
+  Check,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useTheme } from "../lib/theme";
@@ -65,6 +75,114 @@ export function Snippet({ code }: { code: string }) {
     </div>
   );
 }
+function Walkthrough() {
+  const [address, set] = useState("alex@example.com");
+  const [received, accept] = useState("");
+  const [error, fail] = useState(false);
+  return (
+    <>
+      <section className="example try">
+        <div className="paper-demo">
+          <div className="split">
+            <small>Newsletter</small>
+            <img src="/favicon.svg" width="26" alt="" />
+          </div>
+          <form
+            noValidate
+            onSubmit={(e) => {
+              e.preventDefault();
+              const result = validate([email], { email: address });
+              fail(result.status !== 201);
+              accept(result.body.entry?.values.email ?? "");
+            }}
+          >
+            <label>
+              Email address
+              <input
+                type="email"
+                value={address}
+                onChange={(e) => set(e.target.value)}
+              />
+            </label>
+            <button className="btn primary">
+              Try submission <ArrowRight />
+            </button>
+            <output aria-live="polite">
+              {error
+                ? "422 · Enter a valid email address."
+                : received
+                  ? "201 · Received " + received
+                  : "Browser preview · No email is sent."}
+            </output>
+          </form>
+        </div>
+        <div>
+          <h2>
+            Catch mistakes <em>early.</em>
+          </h2>
+          <p>
+            Require an email, check a date, or reject unexpected fields. Try
+            changing the example address to see how the schema responds.
+          </p>
+        </div>
+      </section>
+      <section className="example">
+        <div>
+          <h2>Read every reply.</h2>
+          <p>
+            Search your inbox, filter unread messages, or take the whole set
+            with you as a CSV or JSON file.
+          </p>
+          <Link className="textlink" to="/dashboard/inbox">
+            Explore the inbox <ArrowRight />
+          </Link>
+        </div>
+        <div className="paper-demo">
+          <div className="split">
+            <small>Inbox preview</small>
+            <Mail />
+          </div>
+          {[
+            received || "alex@example.com",
+            "maya@example.com",
+            "jon@example.com",
+          ].map((v, i) => (
+            <div className="mail-preview" key={i}>
+              <i className={!i ? "dot" : ""} />
+              <span>{v}</span>
+              <time>{!i ? "Just now" : i === 1 ? "Yesterday" : "Monday"}</time>
+            </div>
+          ))}
+        </div>
+      </section>
+      <section className="example">
+        <h2>Before you start</h2>
+        <div className="faq">
+          {[
+            [
+              "Do I need a JavaScript library?",
+              "No. A standard HTML form with a POST action works. You can also send JSON using fetch.",
+            ],
+            [
+              "Where do demo submissions go?",
+              "Your inbox lives in this browser. The local development server holds recent requests in memory until it restarts. Use sample data only.",
+            ],
+            [
+              "Can I use the endpoint on my live site?",
+              "The current demo is for local testing. Public deployment and self-hosting instructions are still in development.",
+            ],
+          ].map(([q, a]) => (
+            <details key={q}>
+              <summary>{q}</summary>
+              <p>{a}</p>
+            </details>
+          ))}
+        </div>
+      </section>
+    </>
+  );
+}
+
 export function LandingPage() {
   return (
     <>
@@ -115,6 +233,7 @@ export function LandingPage() {
             }
           />
         </section>
+        <Walkthrough />
       </main>
       <footer className="wrap">
         <Brand />
@@ -133,25 +252,32 @@ export function Docs() {
         <small>Documentation</small>
         <h2>Your first endpoint</h2>
         <p>
-          The demo runs in your browser. Use sample data only. Submissions stay
-          on this device and the example URLs below are illustrative.
+          Use sample data only. The dashboard keeps your inbox in this browser.
+          Local endpoints run with the development server.
         </p>
         <h3>1. Define the fields</h3>
         <p>
-          Open the <Link to="/dashboard">demo dashboard</Link>, choose New form
-          and give it a name. In Schema, add a required email field called
-          “email”.
+          Choose <Link to="/dashboard/new">New form</Link>, enter a name and
+          select Waitlist. You’ll get a required email field. Field keys must
+          start with a letter and contain only letters, digits and underscores.
         </p>
-        <h3>2. Test a submission</h3>
+        <h3>2. Create the endpoint</h3>
         <p>
-          Open Test form and enter a sample address. Submit the form to see the
-          response in your inbox. Select the row to read it or choose Export to
-          download the data.
+          Choose Create endpoint. Copy the URL or a generated HTML, cURL or
+          Fetch example. The local URL works on this machine. Reopen the
+          dashboard after restarting the server to register it again.
         </p>
-        <h3>3. Connect your HTML</h3>
+        <h3>3. Test a submission</h3>
         <p>
-          On a connected server, replace the example URL with your endpoint.
-          Field names must match your schema.
+          Open Test form. Try an invalid address to see a 422 response, then
+          submit alex@example.com. Choose View inbox after the 201 response. On
+          a static preview, the same validation runs in the browser without an
+          HTTP endpoint.
+        </p>
+        <h3>4. Connect your HTML</h3>
+        <p>
+          Replace the example URL below with your local endpoint. The name on
+          each input must match its field key.
         </p>
         <Snippet
           code={

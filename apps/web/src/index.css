@@ -297,60 +297,6 @@ dialog form button {
   width: 100%;
   margin-top: 8px;
 }
-.workspace header {
-  height: 66px;
-  border-bottom: 1px solid var(--rule);
-  padding: 0 4%;
-}
-.workspace .brand {
-  font-size: 18px;
-}
-.desk {
-  display: grid;
-  grid-template-columns: 230px minmax(0, 1fr);
-  max-width: 1360px;
-  margin: auto;
-}
-aside {
-  padding: 46px 22px;
-  min-height: calc(100svh - 66px);
-  border-right: 1px solid var(--rule);
-}
-aside .split {
-  padding-left: 10px;
-}
-.forms {
-  margin: 10px 0 20px;
-}
-.forms a {
-  display: flex;
-  gap: 9px;
-  padding: 9px 10px;
-  font-size: 14px;
-  border-radius: 6px;
-  overflow-wrap: anywhere;
-}
-.forms span {
-  margin-left: auto;
-  color: var(--muted);
-  font: 12px var(--mono);
-}
-.forms .current {
-  background: var(--tint);
-  font-weight: 500;
-}
-aside .btn {
-  width: 100%;
-}
-.viewer {
-  width: min(92%, 910px);
-  margin: 52px auto 90px;
-  min-width: 0;
-}
-.viewer h2 {
-  margin: 10px 0;
-  overflow-wrap: anywhere;
-}
 .tabs {
   display: flex;
   gap: 26px;
@@ -466,28 +412,9 @@ article h3 {
   display: block;
   margin-bottom: 4px;
 }
-.field {
-  display: grid;
-  grid-template-columns: 2fr 1fr auto auto;
-  gap: 10px;
-  align-items: center;
-  margin-bottom: 12px;
-}
-.field label {
-  display: flex;
-  gap: 5px;
-  align-items: center;
-}
-.field input,
-.field select {
-  margin: 0;
-}
 input[type="checkbox"] {
   accent-color: var(--accent);
   width: auto;
-}
-.field + .actions {
-  margin-top: 24px;
 }
 @media (hover: hover) and (pointer: fine) {
   a:hover {
@@ -495,7 +422,6 @@ input[type="checkbox"] {
   }
   .btn:hover,
   .icon:enabled:hover,
-  .forms a:hover,
   .row:hover {
     background: var(--tint);
     color: var(--ink);
@@ -516,21 +442,6 @@ input[type="checkbox"] {
   .hero p {
     font-size: 16px;
     max-width: 340px;
-  }
-  .desk {
-    grid-template-columns: 194px minmax(0, 1fr);
-  }
-  aside {
-    padding: 35px 10px;
-  }
-  .viewer {
-    margin-top: 40px;
-  }
-  .field {
-    grid-template-columns: 1fr 1fr;
-  }
-  .field .icon {
-    justify-self: end;
   }
   .row {
     gap: 8px;
@@ -587,33 +498,6 @@ input[type="checkbox"] {
   h2 {
     font-size: 34px;
   }
-  .desk {
-    display: block;
-  }
-  aside {
-    min-height: auto;
-    border: 0;
-    border-bottom: 1px solid var(--rule);
-    display: flex;
-    align-items: center;
-    padding: 10px 4%;
-    gap: 7px;
-  }
-  aside .btn,
-  aside small {
-    display: none;
-  }
-  .forms {
-    display: flex;
-    overflow: auto;
-    margin: 0;
-  }
-  .forms a {
-    white-space: nowrap;
-  }
-  .viewer {
-    margin-top: 28px;
-  }
   .row {
     grid-template-columns: 9px 1fr auto;
     gap: 2px 9px;
@@ -666,8 +550,63 @@ fieldset:disabled .primary {
   box-shadow: none;
   opacity: 1;
 }
-@media (min-width: 741px) {
-  aside .icon {
-    display: none;
+.paper-demo {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 13px;
+  padding: 26px;
+  box-shadow: 0 5px 15px #33221106;
+  min-width: 0;
+}
+.paper-demo .split {
+  margin-bottom: 16px;
+}
+.paper-demo output {
+  display: block;
+  color: var(--muted);
+  margin-top: 15px;
+  font: 12px/1.6 var(--mono);
+  overflow-wrap: anywhere;
+}
+.mail-preview {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 15px 0;
+  border-top: 1px solid var(--rule);
+}
+.mail-preview span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.faq details {
+  padding: 18px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.faq summary {
+  cursor: pointer;
+  font-weight: 500;
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+.faq summary:after {
+  content: "+";
+}
+.faq details[open] summary:after {
+  content: "−";
+}
+.faq p {
+  max-width: none;
+  margin-bottom: 0;
+}
+@media (max-width: 740px) {
+  .try .paper-demo {
+    order: 1;
+  }
+  .paper-demo {
+    padding: 18px;
   }
 }

@@ -30,6 +30,8 @@ const tree = root.addChildren([
   page("/forgot-password", () => <Account mode="forgot" />),
   page("/reset-password", () => <Account mode="reset" />),
   page("/dashboard", Workspace),
+  page("/dashboard/new", Workspace),
+  page("/dashboard/inbox", Workspace),
   page("/dashboard/forms", Workspace),
   page("/dashboard/forms/$formId", Workspace),
 ]);
