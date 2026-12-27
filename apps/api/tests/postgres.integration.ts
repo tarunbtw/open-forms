@@ -1,3 +1,4 @@
+import { submissionLimiter } from "../src/ingestion/limits";
 import { beforeAll, afterAll, expect, test } from "vitest";
 import { inArray } from "drizzle-orm";
 import { createApp } from "../src/app";
@@ -16,6 +17,7 @@ for (const file of [".env", ".env.local"]) {
 }
 if (configured) process.env.DATABASE_URL = configured;
 const { db, pool } = connect();
+let now = 0;
 const server = createServer();
 const origin = "http://127.0.0.1:5173";
 let base: string;
@@ -84,7 +86,15 @@ beforeAll(async () => {
   base = "http://127.0.0.1:" + address.port;
   server.on(
     "request",
-    getRequestListener(createApp(db, origin, address.port).fetch),
+    getRequestListener(
+      createApp(
+        db,
+        origin,
+        address.port,
+        undefined,
+        submissionLimiter({}, () => now),
+      ).fetch,
+    ),
   );
   headers.cookie = await cookieFor(await auth("sign-up/email", accounts[0]));
   bob = await cookieFor(await auth("sign-up/email", accounts[1]));
@@ -251,6 +261,124 @@ test("two users only see and manage their own forms and submissions", async () =
     ).toBe(404);
   }
   expect((await inbox())[0]?.read).toBe(false);
+});
+async function newEndpoint() {
+  const response = await api("", "POST", {
+    name,
+    fields: [email, { name: "score", type: "number", required: false }],
+  });
+  expect(response.status).toBe(201);
+  const form = (await response.json()) as { publicId: string; id: string };
+  return { path: "/v1/f/" + form.publicId, id: form.id };
+}
+function keyed(path: string, key: string, data: unknown, source = "192.0.2.1") {
+  return request(path, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Idempotency-Key": key,
+      "X-Forwarded-For": source,
+      origin: "https://example.org",
+    },
+    body: JSON.stringify(data),
+  });
+}
+async function entriesFor(formId: string) {
+  const forms = (await (await api("")).json()) as {
+    id: string;
+    entries: { id: string; values: { email: string } }[];
+  }[];
+  return forms.find((f) => f.id === formId)!.entries;
+}
+test("a concurrent burst stores one row and throttled retries recover after the window", async () => {
+  now += 60000;
+  const { path, id } = await newEndpoint();
+  const key = crypto.randomUUID();
+  const payload = { email: "retry@example.com", score: 1 };
+  const options = await request(path, {
+    method: "OPTIONS",
+    headers: {
+      origin: "https://example.org",
+      "Access-Control-Request-Method": "POST",
+      "Access-Control-Request-Headers": "Idempotency-Key",
+    },
+  });
+  expect(options.headers.get("access-control-allow-headers")).toContain(
+    "Idempotency-Key",
+  );
+  const results = await Promise.all(
+    Array.from({ length: 24 }, (_, i) =>
+      keyed(path, key, payload, "192.0.2." + i),
+    ),
+  );
+  const ok = results.filter((r) => r.status === 201);
+  expect(ok).toHaveLength(20);
+  expect(
+    ok.filter((r) => r.headers.get("Idempotency-Replayed") === "true"),
+  ).toHaveLength(19);
+  const receipts = await Promise.all(ok.map((r) => r.json()));
+  expect(new Set(receipts.map((v) => JSON.stringify(v))).size).toBe(1);
+  const blocked = results.filter((r) => r.status === 429);
+  expect(blocked).toHaveLength(4);
+  for (const r of blocked) {
+    expect(r.headers.get("Retry-After")).toBe("60");
+    expect(r.headers.get("Access-Control-Expose-Headers")).toContain(
+      "Retry-After",
+    );
+  }
+  now += 59999;
+  const last = await keyed(path, "fresh", payload);
+  expect(last.status).toBe(429);
+  expect(last.headers.get("Retry-After")).toBe("1");
+  now++;
+  const retry = await keyed(path, key, { score: 1, email: payload.email });
+  expect(await retry.json()).toEqual(receipts[0]);
+  expect(await entriesFor(id)).toHaveLength(1);
+  expect((await keyed(path, "fresh", payload)).status).toBe(201);
+  expect(await entriesFor(id)).toHaveLength(2);
+  const changed = await api("/" + id, "PATCH", {
+    version: 1,
+    name,
+    fields: [email],
+  });
+  expect(changed.status).toBe(200);
+  expect(await (await keyed(path, key, payload)).json()).toEqual(receipts[0]);
+  expect((await keyed(path, key, { ...payload, score: 2 })).status).toBe(409);
+});
+test("different concurrent payloads have one winner, keys are scoped to a form, errors can be corrected", async () => {
+  now += 60000;
+  const { path, id } = await newEndpoint();
+  const key = crypto.randomUUID();
+  const data = [
+    { email: "first@example.com" },
+    { email: "second@example.com" },
+  ];
+  const race = await Promise.all(data.map((value) => keyed(path, key, value)));
+  expect(race.map((r) => r.status).sort()).toEqual([201, 409]);
+  const winner = race.findIndex((r) => r.status === 201);
+  const rows = await entriesFor(id);
+  expect(rows).toHaveLength(1);
+  expect(rows[0]?.values.email).toBe(data[winner]?.email);
+  expect((await keyed(path, key, data[winner])).status).toBe(201);
+  expect((await keyed(path, key, data[1 - winner])).status).toBe(409);
+  expect((await keyed(path, "invalid key", data[0])).status).toBe(400);
+  expect((await keyed(path, "correctable", { email: "invalid" })).status).toBe(
+    422,
+  );
+  const submit = () =>
+    request(path, {
+      method: "POST",
+      headers: { "Idempotency-Key": "correctable" },
+      body: new URLSearchParams({ email: "form@example.com" }),
+    });
+  const saved = await submit();
+  expect(saved.status).toBe(201);
+  expect(await (await submit()).json()).toEqual(await saved.json());
+  expect(await entriesFor(id)).toHaveLength(2);
+  expect(
+    (await keyed(endpoint, key, { email: "other@example.com", score: 2 }))
+      .status,
+  ).toBe(201);
 });
 test("logout revokes both sessions and each user can sign in again", async () => {
   for (const [i, cookie] of [headers.cookie, bob].entries()) {

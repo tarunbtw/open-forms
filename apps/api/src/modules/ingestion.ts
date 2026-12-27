@@ -1,3 +1,4 @@
+import { fingerprint, previousSubmission } from "../ingestion/idempotency";
 import { Hono } from "hono";
 import { validate } from "@open-forms/shared";
 import { parseSubmissionRequest } from "../ingestion/parser";
@@ -21,6 +22,9 @@ export function ingestion(db: Database) {
       ].includes(type)
     )
       return c.json({ error: "Expected JSON or form data" }, 415);
+    const key = c.req.header("Idempotency-Key");
+    if (key !== undefined && !/^[a-zA-Z0-9._:-]{1,128}$/.test(key))
+      return c.json({ error: "Invalid Idempotency-Key" }, 400);
     const form = await resolveForm(db, c.req.param("publicId"));
     if (!form) return c.json({ error: "Unknown form" }, 404);
     const parsed = await parseSubmissionRequest(c.req.raw);
@@ -31,17 +35,45 @@ export function ingestion(db: Database) {
       );
     if (parsed.data.files.length)
       return c.json({ error: "File uploads are not supported" }, 415);
-    const { body } = validate(form.fields, parsed.data.fields);
+    const fields = parsed.data.fields;
+    const hash = key ? fingerprint(fields) : null;
+    const { body } = validate(form.fields, fields);
+    if (body.entry) {
+      const [saved] = await db
+        .insert(submissions)
+        .values({
+          formId: form.id,
+          version: form.version,
+          payload: body.entry.values,
+          idempotencyKey: key ?? null,
+          requestHash: hash,
+        })
+        .onConflictDoNothing({
+          target: [submissions.formId, submissions.idempotencyKey],
+        })
+        .returning({ id: submissions.id });
+      if (saved)
+        return c.json(
+          { id: saved.id, received: true, version: form.version },
+          201,
+        );
+    }
+    if (key) {
+      const previous = await previousSubmission(db, form.id, key);
+      if (previous) {
+        if (previous.requestHash !== hash)
+          return c.json(
+            { error: "Idempotency key already used with different fields" },
+            409,
+          );
+        c.header("Idempotency-Replayed", "true");
+        return c.json(
+          { id: previous.id, received: true, version: previous.version },
+          201,
+        );
+      }
+    }
     if (!body.entry) return c.json(body, 422);
-    const [saved] = await db
-      .insert(submissions)
-      .values({
-        formId: form.id,
-        version: form.version,
-        payload: body.entry.values,
-      })
-      .returning({ id: submissions.id });
-    if (!saved) throw Error("Submission insert failed");
-    return c.json({ id: saved.id, received: true, version: form.version }, 201);
+    throw Error("Submission conflict without a stored result");
   });
 }

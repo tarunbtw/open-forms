@@ -15,6 +15,13 @@
       "when": 1798377989553,
       "tag": "0001_password_auth",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798379064609,
+      "tag": "0002_submission_keys",
+      "breakpoints": true
     }
   ]
 }

@@ -10,6 +10,7 @@ import {
   markRead,
   reviseForm,
 } from "./modules/forms";
+import { submissionLimiter } from "./ingestion/limits";
 import { ingestion } from "./modules/ingestion";
 
 import { createAuth } from "./auth";
@@ -21,6 +22,7 @@ export function createApp(
   origin: string,
   port: number,
   baseURL = "http://127.0.0.1:" + port,
+  limit = submissionLimiter(),
 ) {
   const app = new Hono<{
     Bindings: HttpBindings;
@@ -40,6 +42,29 @@ export function createApp(
       { error: "Request failed. Check the API and database." },
       500,
     );
+  });
+  app.use(
+    "/v1/f/*",
+    cors({
+      origin: "*",
+      allowMethods: ["POST"],
+      allowHeaders: ["Content-Type", "Idempotency-Key"],
+      exposeHeaders: ["Retry-After", "Idempotency-Replayed"],
+    }),
+  );
+  app.post("/v1/f/:publicId", async (c, next) => {
+    const id = c.req.param("publicId");
+    const valid = /^frm_[A-Za-z0-9_-]{20}$/.test(id);
+    const retryAfter = limit(
+      c.env.incoming.socket.remoteAddress ?? "unknown",
+      valid ? id : "invalid",
+    );
+    if (retryAfter) {
+      c.header("Retry-After", String(retryAfter));
+      return c.json({ error: "Too many submissions", retryAfter }, 429);
+    }
+    if (!valid) return c.json({ error: "Unknown form" }, 404);
+    await next();
   });
   app.use(
     "*",
@@ -100,14 +125,6 @@ export function createApp(
     c.set("userId", session.user.id);
     await next();
   });
-  app.use(
-    "/v1/f/*",
-    cors({
-      origin: "*",
-      allowMethods: ["POST"],
-      allowHeaders: ["Content-Type"],
-    }),
-  );
   app.route("/v1/f", ingestion(db));
   app.get("/api/forms", async (c) =>
     c.json(await listForms(db, c.get("userId"))),

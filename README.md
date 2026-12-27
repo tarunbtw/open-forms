@@ -26,7 +26,15 @@ An optional Git-ignored `apps/api/.env.local` overrides the database URL for loc
 - Form creation writes a form and its first schema in a single transaction. A deferred database constraint checks the active version at commit.
 - A schema change creates a new version under a row lock. A stale edit returns 409. Renaming a form preserves its schema version.
 - `POST /v1/f/:publicId` accepts JSON, URL-encoded or text-only multipart bodies up to 256 KiB. Valid submissions are stored with the exact schema version used for validation. Invalid fields return 422.
-- The dashboard currently loads the signed-in user’s entire inbox. Add pagination and public endpoint abuse controls before public deployment. Previous browser-only demo entries are not imported.
+- The dashboard currently loads the signed-in user’s entire inbox. Add pagination and review deployment limits before public deployment. Previous browser-only demo entries are not imported.
+
+## Submission limits and retries
+
+- The API accepts up to 20 attempts per IP and form, 60 per IP across forms, and 120 per form across IPs in a rolling 60-second window. An admitted attempt counts even if validation fails or a key is replayed. A blocked POST returns 429 with `Retry-After` in seconds. Wait at least that long before retrying.
+- Limits use the socket address and ignore forwarding headers. Counters live in one Node process, reset on restart and are capped at 30,000 active buckets. At capacity, new buckets receive 429 until space opens. Configure trusted proxy handling before deploying behind a proxy.
+- For each logical submission, generate a fresh random UUID and send it as `Idempotency-Key`. Reuse it with identical fields after a timeout, lost response, 429 or transient server error. The header is optional. Without it each valid POST creates a row, including plain HTML form posts.
+- Keys are case-sensitive, 1–128 characters from `A-Z a-z 0-9 . _ : -`. Invalid keys return 400. Only successful submissions reserve a key. PostgreSQL keeps the key unique within the form for the lifetime of the submission.
+- A retry returns the original 201 receipt and `Idempotency-Replayed: true`, even after a schema edit. Changed fields return 409. Comparison uses parsed fields before schema conversion, ignoring object key order and retaining value types and array order.
 
 ## Checks
 

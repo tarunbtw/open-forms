@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ArrowRight, Send, Copy, Check } from "lucide-react";
 import { toast } from "sonner";
 import { Snippet } from "./LandingPage";
@@ -72,11 +72,11 @@ export function Endpoint({
       payload +
       "'",
     Fetch:
-      'const response = await fetch("' +
+      'const key = crypto.randomUUID();\nconst send = () => fetch("' +
       url +
-      '", {\n  method: "POST",\n  headers: { "Content-Type": "application/json" },\n  body: JSON.stringify(' +
+      '", {\n  method: "POST",\n  headers: { "Content-Type": "application/json", "Idempotency-Key": key },\n  body: JSON.stringify(' +
       payload.split("\n").join("\n  ") +
-      ")\n});\nconsole.log(await response.json());",
+      ")\n});\nconst response = await send();\nconsole.log(await response.json());",
   };
   const [language, choose] = useState<keyof typeof samples>("HTML");
   return (
@@ -125,6 +125,13 @@ export function Endpoint({
             ))}
           </div>
           <Snippet key={language} code={samples[language]} />
+          {language === "Fetch" && (
+            <p>
+              Call <code>send()</code> again with the same key to retry. Use a
+              new key for each new submission. For HTTP 429, wait the number of
+              seconds in <code>Retry-After</code>.
+            </p>
+          )}
         </section>
       )}
     </>
@@ -142,6 +149,9 @@ export function Tester({
   inbox: () => void;
 }) {
   const [result, set] = useState<{ status: number; body: unknown }>();
+  const pending = useRef<{ url: string; raw: string; key: string } | null>(
+    null,
+  );
   const [busy, wait] = useState(false);
   const [json, toggle] = useState(false);
   const [data, edit] = useState(
@@ -161,16 +171,30 @@ export function Tester({
           const raw = json
             ? data
             : JSON.stringify(Object.fromEntries(new FormData(e.currentTarget)));
+          if (busy) return;
+          if (pending.current?.raw !== raw || pending.current.url !== url)
+            pending.current = { url, raw, key: crypto.randomUUID() };
+          const key = pending.current.key;
           wait(true);
           set(undefined);
           try {
             const response = await fetch(url, {
               credentials: "omit",
               method: "POST",
-              headers: { "Content-Type": "application/json" },
+              headers: {
+                "Content-Type": "application/json",
+                "Idempotency-Key": key,
+              },
               body: raw,
             });
             const body = await response.json();
+            if (
+              response.ok ||
+              (response.status >= 400 &&
+                response.status < 500 &&
+                response.status !== 429)
+            )
+              pending.current = null;
             set({ status: response.status, body });
             if (response.ok) finish();
           } catch {

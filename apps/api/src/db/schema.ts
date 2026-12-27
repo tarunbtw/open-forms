@@ -123,6 +123,8 @@ export const submissions = schema.table(
     formId: uuid("form_id").notNull(),
     version: integer().notNull(),
     payload: jsonb().$type<Record<string, unknown>>().notNull(),
+    idempotencyKey: text("idempotency_key"),
+    requestHash: text("request_hash"),
     readAt: timestamp("read_at", { withTimezone: true }),
     createdAt: created(),
   },
@@ -131,6 +133,7 @@ export const submissions = schema.table(
       columns: [t.formId, t.version],
       foreignColumns: [versions.formId, versions.version],
     }).onDelete("cascade"),
+    uniqueIndex("submission_key_idx").on(t.formId, t.idempotencyKey),
     index("inbox_idx").on(t.formId, t.createdAt.desc(), t.id.desc()),
   ],
 );
