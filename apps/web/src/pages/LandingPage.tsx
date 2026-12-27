@@ -164,7 +164,7 @@ function Walkthrough() {
               "No. A standard HTML form with a POST action works. You can also send JSON using fetch.",
             ],
             [
-              "Where do demo submissions go?",
+              "Where do submissions go?",
               "Dashboard submissions are stored in PostgreSQL. The sample above stays in your browser. Use sample data only.",
             ],
             [
@@ -200,8 +200,8 @@ export function LandingPage() {
               and export responses.
             </p>
             <div className="actions">
-              <Link className="btn primary" to="/dashboard">
-                Try the demo <ArrowRight />
+              <Link className="btn primary" to="/signup">
+                Get started <ArrowRight />
               </Link>
               <Link className="btn" to="/docs">
                 Read the docs

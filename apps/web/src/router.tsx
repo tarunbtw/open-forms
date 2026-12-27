@@ -27,8 +27,6 @@ const tree = root.addChildren([
   page("/demo", Workspace),
   page("/login", () => <Account mode="login" />),
   page("/signup", () => <Account mode="signup" />),
-  page("/forgot-password", () => <Account mode="forgot" />),
-  page("/reset-password", () => <Account mode="reset" />),
   page("/dashboard", Workspace),
   page("/dashboard/new", Workspace),
   page("/dashboard/inbox", Workspace),

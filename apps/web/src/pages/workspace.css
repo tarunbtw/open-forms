@@ -113,19 +113,13 @@ kbd {
   margin-left: auto;
   font: 12px var(--mono);
 }
-.local {
-  font-size: 12px;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  color: var(--muted);
+.account-info {
+  margin-top: 20px;
+  overflow-wrap: anywhere;
 }
-.local:before {
-  content: "";
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #82996b;
+.account-info input {
+  font-family: monospace;
+  font-size: 13px;
 }
 .board {
   max-width: 1200px;

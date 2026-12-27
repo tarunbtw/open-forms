@@ -165,6 +165,7 @@ export function Tester({
           set(undefined);
           try {
             const response = await fetch(url, {
+              credentials: "omit",
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: raw,

@@ -20,11 +20,13 @@
     "db:local": "node --env-file=.env --env-file-if-exists=.env.local --import tsx src/db/local.ts",
     "predev": "npm run db:local",
     "predb:migrate": "npm run db:local",
-    "pretest:db": "npm run db:local"
+    "pretest:db": "npm run db:local",
+    "forms:assign": "node --env-file=.env --env-file-if-exists=.env.local --import tsx src/db/assign.ts"
   },
   "dependencies": {
     "@hono/node-server": "^1.19.0",
     "@open-forms/shared": "*",
+    "better-auth": "^1.7.32",
     "drizzle-orm": "^0.45.0",
     "hono": "^4.10.0",
     "pg": "^8.16.0",

@@ -1,24 +1,34 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { API_BASE_URL } from "./config";
+
 import type { Form, Draft } from "./forms";
 
-async function request<T>(
-  path: string,
-  method = "GET",
-  data?: unknown,
-): Promise<T> {
-  const response = await fetch(API_BASE_URL + "/api/forms" + path, {
-    method,
-    headers: { "X-Open-Forms": "local", "Content-Type": "application/json" },
-    ...(data ? { body: JSON.stringify(data) } : {}),
-  });
-  const body = await response.json();
-  if (!response.ok) throw Error(body.error ?? "Unable to complete the request");
-  return body;
-}
-const key = ["forms"];
-export function useWorkspace() {
+export function useWorkspace(userId: string) {
+  const key = ["forms", userId];
+  async function request<T>(
+    path: string,
+    method = "GET",
+    data?: unknown,
+  ): Promise<T> {
+    const response = await fetch("/api/forms" + path, {
+      method,
+      headers: {
+        "X-Workspace-User": userId,
+        "Content-Type": "application/json",
+      },
+      ...(data ? { body: JSON.stringify(data) } : {}),
+    });
+    if (response.status === 401) {
+      client.clear();
+      window.location.replace("/login");
+      throw Error("Session expired");
+    }
+    const body = await response.json();
+    if (!response.ok)
+      throw Error(body.error ?? "Unable to complete the request");
+    return body;
+  }
+
   const client = useQueryClient();
   const query = useQuery({
     queryKey: key,

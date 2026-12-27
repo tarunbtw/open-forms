@@ -1,5 +1,7 @@
 import {
   pgSchema,
+  boolean,
+  uniqueIndex,
   uuid,
   text,
   integer,
@@ -19,14 +21,82 @@ export interface EncryptedEnvelope {
 export const schema = pgSchema("open_forms");
 const created = () =>
   timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
-export const owners = schema.table("owners", { id: text().primaryKey() });
+const updated = () =>
+  timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date());
+export const user = schema.table("users", {
+  id: text().primaryKey(),
+  name: text().notNull(),
+  email: text().notNull().unique(),
+  emailVerified: boolean("email_verified").notNull().default(false),
+  image: text(),
+  createdAt: created(),
+  updatedAt: updated(),
+});
+const userReference = () =>
+  text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" });
+export const session = schema.table(
+  "sessions",
+  {
+    id: text().primaryKey(),
+    userId: userReference(),
+    token: text().notNull().unique(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [index("sessions_user_idx").on(t.userId)],
+);
+export const account = schema.table(
+  "accounts",
+  {
+    id: text().primaryKey(),
+    userId: userReference(),
+    accountId: text("account_id").notNull(),
+    providerId: text("provider_id").notNull(),
+    password: text(),
+    scope: text(),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: timestamp("access_token_expires_at", {
+      withTimezone: true,
+    }),
+    refreshTokenExpiresAt: timestamp("refresh_token_expires_at", {
+      withTimezone: true,
+    }),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [
+    index("accounts_user_idx").on(t.userId),
+    uniqueIndex("account_identity_idx").on(t.providerId, t.accountId),
+  ],
+);
+export const verification = schema.table(
+  "verifications",
+  {
+    id: text().primaryKey(),
+    identifier: text().notNull(),
+    value: text().notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (t) => [index("verification_identifier_idx").on(t.identifier)],
+);
+
 export const forms = schema.table(
   "forms",
   {
     id: uuid().defaultRandom().primaryKey(),
-    ownerId: text("owner_id")
-      .notNull()
-      .references(() => owners.id),
+    ownerId: text("owner_id").references(() => user.id),
     publicId: text("public_id").notNull().unique(),
     name: text().notNull(),
     version: integer().notNull().default(1),

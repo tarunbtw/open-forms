@@ -1,6 +1,7 @@
 import { API_BASE_URL } from "../lib/config";
 import {
   Link,
+  Navigate,
   useNavigate,
   useParams,
   useRouterState,
@@ -24,6 +25,7 @@ import {
   Menu,
   ArrowUpRight,
   Clock3,
+  CircleUserRound,
 } from "lucide-react";
 import { Brand, ThemeButton, Missing } from "./LandingPage";
 import { download, type Form, type Entry, type Draft } from "../lib/forms";
@@ -31,6 +33,9 @@ import { useWorkspace } from "../lib/useWorkspace";
 import { Builder } from "./FormBuilder";
 import { Tester, Endpoint } from "./Endpoint";
 import "./workspace.css";
+import { signOut, useSession } from "../lib/auth";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 function Modal({
   title,
   children,
@@ -77,7 +82,53 @@ function format(time: number) {
 }
 const tabs = ["Inbox", "Schema", "Endpoint", "Test form"];
 export function Workspace() {
-  const { forms, save: mutation, read: markRead, query } = useWorkspace();
+  const session = useSession();
+  if (session.isPending)
+    return (
+      <main className="center">
+        <Brand />
+        <p>Checking session…</p>
+      </main>
+    );
+  if (session.error)
+    return (
+      <main className="center">
+        <Brand />
+        <p role="alert">Cannot check your session. Check the API.</p>
+        <button className="btn" onClick={() => void session.refetch()}>
+          Retry
+        </button>
+      </main>
+    );
+  if (!session.data) return <Navigate to="/login" replace />;
+  return <Dashboard key={session.data.user.id} user={session.data.user} />;
+}
+function Dashboard({
+  user,
+}: {
+  user: { id: string; email: string; name: string };
+}) {
+  const client = useQueryClient();
+  const [account, showAccount] = useState(false);
+  const [busy, setBusy] = useState(false);
+  async function logout() {
+    setBusy(true);
+    try {
+      const result = await signOut();
+      if (result.error) throw Error();
+      client.clear();
+      window.location.replace("/login");
+    } catch {
+      toast.error("Sign out failed. Try again.");
+      setBusy(false);
+    }
+  }
+  const {
+    forms,
+    save: mutation,
+    read: markRead,
+    query,
+  } = useWorkspace(user.id);
   const { formId } = useParams({ strict: false });
   const navigate = useNavigate();
   const path = useRouterState({ select: (s) => s.location.pathname });
@@ -229,12 +280,37 @@ export function Workspace() {
             Find a form<kbd>⌘ K</kbd>
           </button>
           <div className="actions">
-            <span className="local">
-              {query.isError ? "Offline" : "Local workspace"}
-            </span>
+            {query.isError && <small role="status">Offline</small>}
+            <button
+              className="icon"
+              aria-label="Account"
+              title={user.email}
+              onClick={() => showAccount(true)}
+            >
+              <CircleUserRound />
+            </button>
             <ThemeButton />
           </div>
         </header>
+        {account && (
+          <Modal title="Account" close={() => showAccount(false)}>
+            <div className="account-info">
+              <strong>{user.name}</strong>
+              <p>{user.email}</p>
+              <label>
+                User ID
+                <input
+                  readOnly
+                  value={user.id}
+                  onFocus={(e) => e.currentTarget.select()}
+                />
+              </label>
+              <button className="btn" onClick={logout} disabled={busy}>
+                {busy ? "Signing out…" : "Sign out"}
+              </button>
+            </div>
+          </Modal>
+        )}
         <main className="board" key={formId ?? path}>
           <div className="split title">
             <div>

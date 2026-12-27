@@ -16,7 +16,8 @@
     "check:comments": "node --import tsx scripts/check-no-comments.ts",
     "build:web": "npm run build -w apps/web",
     "build": "npm run typecheck && npm run build:web",
-    "test:db": "npm run test:db -w apps/api"
+    "test:db": "npm run test:db -w apps/api",
+    "forms:assign": "npm run forms:assign -w apps/api --"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",

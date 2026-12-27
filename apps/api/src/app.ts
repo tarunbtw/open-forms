@@ -12,11 +12,20 @@ import {
 } from "./modules/forms";
 import { ingestion } from "./modules/ingestion";
 
+import { createAuth } from "./auth";
+import type { HttpBindings } from "@hono/node-server";
 const uuid = z.string().uuid();
 const change = definition.extend({ version: z.number().int().positive() });
-export const localOwner = "local-development";
-export function createApp(db: Database, origin: string, port: number) {
-  const app = new Hono();
+export function createApp(
+  db: Database,
+  origin: string,
+  port: number,
+  baseURL = "http://127.0.0.1:" + port,
+) {
+  const app = new Hono<{
+    Bindings: HttpBindings;
+    Variables: { userId: string };
+  }>();
   const dashboardOrigins = [origin];
   const dashboard = new URL(origin);
   if (["127.0.0.1", "localhost"].includes(dashboard.hostname)) {
@@ -24,6 +33,7 @@ export function createApp(db: Database, origin: string, port: number) {
       dashboard.hostname === "localhost" ? "127.0.0.1" : "localhost";
     dashboardOrigins.push(dashboard.origin);
   }
+  const auth = createAuth(db, dashboardOrigins, baseURL);
   app.onError((error, c) => {
     console.error("Request failed", error.name);
     return c.json(
@@ -42,7 +52,8 @@ export function createApp(db: Database, origin: string, port: number) {
     "/api/*",
     cors({
       origin: dashboardOrigins,
-      allowHeaders: ["Content-Type", "X-Open-Forms"],
+      allowHeaders: ["Content-Type", "X-Workspace-User"],
+      credentials: true,
       allowMethods: ["GET", "POST", "PATCH"],
     }),
   );
@@ -52,10 +63,41 @@ export function createApp(db: Database, origin: string, port: number) {
     if (
       !["127.0.0.1:" + port, "localhost:" + port].includes(host ?? "") ||
       (source && !dashboardOrigins.includes(source)) ||
-      c.req.header("x-open-forms") !== "local"
+      (c.req.method !== "GET" && !source)
     )
-      return c.json({ error: "Local dashboard only" }, 403);
+      return c.json({ error: "Untrusted request origin" }, 403);
     c.header("Cache-Control", "no-store");
+    await next();
+  });
+  app.on(["GET", "POST"], "/api/auth/*", (c) => {
+    const allowed =
+      c.req.method === "GET"
+        ? ["/api/auth/get-session"]
+        : [
+            "/api/auth/sign-up/email",
+            "/api/auth/sign-in/email",
+            "/api/auth/sign-out",
+          ];
+    if (!allowed.includes(c.req.path)) return c.notFound();
+    const req = c.req.raw;
+    req.headers.set(
+      "x-open-forms-ip",
+      c.env.incoming.socket.remoteAddress ?? "127.0.0.1",
+    );
+    return auth.handler(req);
+  });
+  app.use("/api/*", async (c, next) => {
+    const { response: session, headers } = await auth.api.getSession({
+      headers: c.req.raw.headers,
+      returnHeaders: true,
+    });
+    for (const cookie of headers.getSetCookie())
+      c.header("Set-Cookie", cookie, { append: true });
+    if (!session) return c.json({ error: "Sign in required" }, 401);
+    const expected = c.req.header("x-workspace-user");
+    if (expected && expected !== session.user.id)
+      return c.json({ error: "Account changed" }, 401);
+    c.set("userId", session.user.id);
     await next();
   });
   app.use(
@@ -67,7 +109,9 @@ export function createApp(db: Database, origin: string, port: number) {
     }),
   );
   app.route("/v1/f", ingestion(db));
-  app.get("/api/forms", async (c) => c.json(await listForms(db, localOwner)));
+  app.get("/api/forms", async (c) =>
+    c.json(await listForms(db, c.get("userId"))),
+  );
   app.post("/api/forms", async (c) => {
     const input = definition.safeParse(await c.req.json().catch(() => null));
     if (!input.success)
@@ -75,7 +119,7 @@ export function createApp(db: Database, origin: string, port: number) {
         { error: input.error.issues[0]?.message ?? "Invalid schema" },
         422,
       );
-    return c.json(await createForm(db, localOwner, input.data), 201);
+    return c.json(await createForm(db, c.get("userId"), input.data), 201);
   });
   app.patch("/api/forms/:id", async (c) => {
     const id = c.req.param("id");
@@ -89,7 +133,7 @@ export function createApp(db: Database, origin: string, port: number) {
       );
     const result = await reviseForm(
       db,
-      localOwner,
+      c.get("userId"),
       id,
       input.data,
       input.data.version,
@@ -106,7 +150,7 @@ export function createApp(db: Database, origin: string, port: number) {
     const { formId, id } = c.req.param();
     if (!uuid.safeParse(id).success || !uuid.safeParse(formId).success)
       return c.json({ error: "Invalid ID" }, 400);
-    const row = await markRead(db, localOwner, formId, id);
+    const row = await markRead(db, c.get("userId"), formId, id);
     return row ? c.json(row) : c.json({ error: "Submission not found" }, 404);
   });
   return app;

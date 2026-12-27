@@ -1,9 +1,12 @@
 import { beforeAll, afterAll, expect, test } from "vitest";
-import { eq } from "drizzle-orm";
-import { createApp, localOwner } from "../src/app";
+import { inArray } from "drizzle-orm";
+import { createApp } from "../src/app";
 import { connect } from "../src/db/client";
-import { forms, owners } from "../src/db/schema";
+import { forms, user } from "../src/db/schema";
 import { existsSync, readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { getRequestListener } from "@hono/node-server";
 import { parseEnv } from "node:util";
 
 const configured = process.env.DATABASE_URL;
@@ -13,24 +16,48 @@ for (const file of [".env", ".env.local"]) {
 }
 if (configured) process.env.DATABASE_URL = configured;
 const { db, pool } = connect();
-const app = createApp(db, "http://127.0.0.1:5173", 3000);
-const headers = {
-  host: "127.0.0.1:3000",
-  "x-open-forms": "local",
-  "content-type": "application/json",
-};
+const server = createServer();
+const origin = "http://127.0.0.1:5173";
+let base: string;
+const request = (path: string, init?: RequestInit) => fetch(base + path, init);
+const headers = { origin, cookie: "", "content-type": "application/json" };
+const accounts = ["alice", "bob"].map((name) => ({
+  name,
+  email: crypto.randomUUID() + "@example.com",
+  password: crypto.randomUUID(),
+}));
+let bob = "";
+function auth(path: string, data: unknown, cookie = "") {
+  return request("/api/auth/" + path, {
+    method: "POST",
+    headers: { ...headers, cookie },
+    body: JSON.stringify(data),
+  });
+}
+async function cookieFor(response: Response) {
+  expect(response.status).toBe(200);
+  const cookies = response.headers.getSetCookie();
+  expect(cookies.some((v) => /httponly/i.test(v))).toBe(true);
+  await response.text();
+  return cookies.map((v) => v.split(";")[0]).join("; ");
+}
 const email = { name: "email", type: "email", required: true };
 const name = "integration-" + crypto.randomUUID();
 let id: string;
 let endpoint: string;
-const api = (path: string, method = "GET", data?: unknown) =>
-  app.request("/api/forms" + path, {
+const api = (
+  path: string,
+  method = "GET",
+  data?: unknown,
+  cookie = headers.cookie,
+) =>
+  request("/api/forms" + path, {
     method,
-    headers,
+    headers: { ...headers, cookie },
     ...(data ? { body: JSON.stringify(data) } : {}),
   });
 const post = (data: unknown) =>
-  app.request(endpoint, {
+  request(endpoint, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(data),
@@ -50,7 +77,17 @@ async function inbox() {
 }
 
 beforeAll(async () => {
-  await db.insert(owners).values({ id: localOwner }).onConflictDoNothing();
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (!address || typeof address === "string") throw Error("No test server");
+  base = "http://127.0.0.1:" + address.port;
+  server.on(
+    "request",
+    getRequestListener(createApp(db, origin, address.port).fetch),
+  );
+  headers.cookie = await cookieFor(await auth("sign-up/email", accounts[0]));
+  bob = await cookieFor(await auth("sign-up/email", accounts[1]));
   const response = await api("", "POST", { name, fields: [email] });
   expect(response.status).toBe(201);
   const form = (await response.json()) as { id: string; publicId: string };
@@ -59,16 +96,48 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   try {
-    if (id) await db.delete(forms).where(eq(forms.id, id));
+    server.close();
+    const testUsers = inArray(
+      user.email,
+      accounts.map((u) => u.email),
+    );
+    await db.transaction(async (tx) => {
+      await tx
+        .delete(forms)
+        .where(
+          inArray(
+            forms.ownerId,
+            tx.select({ id: user.id }).from(user).where(testUsers),
+          ),
+        );
+      await tx.delete(user).where(testUsers);
+    });
   } finally {
     await pool.end();
   }
 });
-test("management calls require the local dashboard header", async () => {
-  expect((await app.request("/api/forms")).status).toBe(403);
+test("management requires a session and rejects untrusted origins", async () => {
+  expect(
+    (await request("/api/forms", { headers: { "x-open-forms": "local" } }))
+      .status,
+  ).toBe(401);
+  expect((await api("", "POST", {}, "")).status).toBe(401);
+  expect(
+    (await api("", "GET", undefined, headers.cookie + "tampered")).status,
+  ).toBe(401);
+  expect((await request("/api/auth/get-session", { headers })).status).toBe(
+    200,
+  );
   expect(
     (
-      await app.request("/api/forms", {
+      await request("/api/forms", {
+        headers: { ...headers, "x-workspace-user": "other" },
+      })
+    ).status,
+  ).toBe(401);
+  expect(
+    (
+      await request("/api/forms", {
         headers: { ...headers, origin: "https://example.org" },
       })
     ).status,
@@ -89,7 +158,7 @@ test("accepts HTML and multipart text submissions and persists read state", asyn
     new URLSearchParams({ email: "ada@example.com" }),
     multipart,
   ]) {
-    expect((await app.request(endpoint, { method: "POST", body })).status).toBe(
+    expect((await request(endpoint, { method: "POST", body })).status).toBe(
       201,
     );
   }
@@ -120,15 +189,88 @@ test("concurrent schema edits preserve prior submissions and the public URL", as
 
 test("dashboard accepts both loopback names only on its configured port", async () => {
   for (const origin of ["http://localhost:5173", "http://127.0.0.1:5173"]) {
-    const response = await app.request("/api/forms", {
+    const response = await request("/api/forms", {
       headers: { ...headers, origin },
     });
     expect(response.status).toBe(200);
     expect(response.headers.get("access-control-allow-origin")).toBe(origin);
   }
-  const rejected = await app.request("/api/forms", {
+  const rejected = await request("/api/forms", {
     headers: { ...headers, origin: "http://localhost:5174" },
   });
   expect(rejected.status).toBe(403);
   expect(rejected.headers.has("access-control-allow-origin")).toBe(false);
+});
+
+test("two users only see and manage their own forms and submissions", async () => {
+  const draft = { name: "Bob", fields: [email] };
+  const created = await api("", "POST", draft, bob);
+  expect(created.status).toBe(201);
+  const second = (await created.json()) as {
+    id: string;
+    publicId: string;
+    ownerId: string;
+  };
+  expect(
+    (await api("", "POST", { ...draft, ownerId: second.ownerId })).status,
+  ).toBe(422);
+  expect(
+    (
+      await request("/v1/f/" + second.publicId, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email: "second@example.com" }),
+      })
+    ).status,
+  ).toBe(201);
+  const list = (await (await api("", "GET", undefined, bob)).json()) as {
+    id: string;
+    entries: { id: string }[];
+  }[];
+  expect(list.map((f) => f.id)).toEqual([second.id]);
+  expect(list[0]!.entries).toHaveLength(1);
+  const first = (await (await api("")).json()) as { id: string }[];
+  expect(first.map((f) => f.id)).toEqual([id]);
+  expect(
+    (await api("/" + id, "PATCH", { ...draft, version: 2 }, bob)).status,
+  ).toBe(404);
+  expect(
+    (await api("/" + second.id, "PATCH", { ...draft, version: 1 })).status,
+  ).toBe(404);
+  const row = (await inbox())[0]!;
+  for (const formId of [id, second.id]) {
+    expect(
+      (
+        await api(
+          "/" + formId + "/submissions/" + row.id + "/read",
+          "PATCH",
+          undefined,
+          bob,
+        )
+      ).status,
+    ).toBe(404);
+  }
+  expect((await inbox())[0]?.read).toBe(false);
+});
+test("logout revokes both sessions and each user can sign in again", async () => {
+  for (const [i, cookie] of [headers.cookie, bob].entries()) {
+    expect((await auth("sign-out", {}, cookie)).ok).toBe(true);
+    expect((await api("", "GET", undefined, cookie)).status).toBe(401);
+    const { email, password } = accounts[i]!;
+    if (!i)
+      expect(
+        (await auth("sign-in/email", { email, password: crypto.randomUUID() }))
+          .status,
+      ).toBe(401);
+    const fresh = await cookieFor(
+      await auth("sign-in/email", { email, password }),
+    );
+    const result = await request("/api/auth/get-session", {
+      headers: { ...headers, cookie: fresh },
+    });
+    expect(
+      ((await result.json()) as { user: { email: string } }).user.email,
+    ).toBe(email);
+    expect((await api("", "GET", undefined, fresh)).status).toBe(200);
+  }
 });

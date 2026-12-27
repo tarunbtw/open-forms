@@ -1,7 +1,7 @@
 import { serve } from "@hono/node-server";
-import { createApp, localOwner } from "./app";
+import { createApp } from "./app";
 import { connect } from "./db/client";
-import { owners } from "./db/schema";
+import { user } from "./db/schema";
 const { db, pool } = connect();
 const port = Number(process.env.PORT ?? 3000);
 const origin = process.env.APP_URL ?? "http://127.0.0.1:5173";
@@ -10,12 +10,10 @@ if (
   !/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(origin) ||
   (process.env.HOST ?? "127.0.0.1") !== "127.0.0.1"
 )
-  throw Error(
-    "Development only. Use loopback until authentication is enabled.",
-  );
+  throw Error("Development only. Use loopback for local testing.");
+const app = createApp(db, origin, port, process.env.BETTER_AUTH_URL);
 try {
-  await db.insert(owners).values({ id: localOwner }).onConflictDoNothing();
-  const app = createApp(db, origin, port);
+  await db.select({ id: user.id }).from(user).limit(1);
   const server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port }, () =>
     console.log("open-forms API http://127.0.0.1:" + port),
   );
