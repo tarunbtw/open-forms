@@ -1,14 +1,14 @@
 .studio {
   display: grid;
   grid-template-columns: 238px minmax(0, 1fr);
-  min-height: 100svh;
+  min-height: 100dvh;
   background: var(--surface);
   font-size: 14px;
 }
 .rail {
   position: sticky;
   top: 0;
-  height: 100svh;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
   padding: 0 14px 16px;
@@ -17,7 +17,7 @@
 }
 .rail-head,
 .stage header {
-  height: 72px;
+  height: 64px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -82,6 +82,10 @@
   min-width: 0;
 }
 .stage header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface);
   justify-content: flex-start;
   padding: 0 3.6%;
   gap: 18px;
@@ -156,9 +160,9 @@ kbd {
 .stats {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 14px;
+  padding-block: 16px;
 }
-.stats > div,
+.stats,
 .panel,
 .table-box {
   border: 1px solid var(--rule);
@@ -167,8 +171,10 @@ kbd {
   overflow: hidden;
 }
 .stats > div {
-  padding: 18px 20px;
-  background: linear-gradient(110deg, var(--paper), var(--surface));
+  padding: 0 21px;
+}
+.stats > div + div {
+  border-left: 1px solid var(--rule);
 }
 .stats span,
 .form-summary strong {
@@ -383,11 +389,9 @@ kbd {
   .studio:not(.folded) {
     grid-template-columns: 200px minmax(0, 1fr);
   }
-  .stats {
-    gap: 9px;
-  }
+
   .stats > div {
-    padding: 15px 12px;
+    padding: 0 12px;
   }
   .board {
     padding-inline: 3.4%;
@@ -436,6 +440,12 @@ kbd {
   .stats,
   .test-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .stats {
+    row-gap: 20px;
+  }
+  .stats > div:nth-child(3) {
+    border-left: none;
   }
   .stats strong {
     margin-top: 7px;
@@ -525,5 +535,70 @@ kbd {
   .address {
     font-size: 12px;
     gap: 7px;
+  }
+}
+
+html:has(.studio) {
+  scroll-padding-top: 80px;
+}
+.form-links {
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
+}
+.rail .form-links {
+  overscroll-behavior-y: contain;
+}
+.dark .studio {
+  --paper: #141416;
+  --surface: #19191b;
+  --ink: #f3f2ef;
+  --muted: #aaaab1;
+  --rule: #303034;
+  --tint: #29292d;
+  --accent: #ff9278;
+  --panel: #202023;
+  --button: #bc4128;
+}
+.dark .studio :is(.panel, .stats, .table-box, dialog) {
+  background: var(--panel);
+  box-shadow:
+    inset 0 1px #ffffff04,
+    0 2px 6px #0001;
+}
+.dark .studio .form-summary.heading,
+.dark .studio .finder {
+  background: #242427;
+}
+.dark .studio :is(.chosen, .form-summary strong svg) {
+  background: #352522;
+  color: #ffab96;
+}
+.dark .studio .stats strong {
+  font-variant-numeric: tabular-nums;
+}
+.dark .studio .stats > div:last-child svg {
+  color: var(--accent);
+}
+.dark .studio .rail a.chosen:not(.brand) {
+  background: #352522;
+  color: #ffc1af;
+}
+.dark .studio .btn.primary {
+  background: #ff997f;
+  color: #2b130c;
+  font-weight: 600;
+}
+.dark .studio .dot {
+  background: var(--accent);
+}
+.dark .studio :is(pre, .address, .snippet .icon) {
+  background: var(--paper);
+}
+@media (hover: hover) and (pointer: fine) {
+  .dark .studio .btn.primary:hover {
+    background: #ffad99;
+  }
+  .dark .studio .finder:hover {
+    background: var(--tint);
   }
 }

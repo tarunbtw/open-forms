@@ -201,8 +201,7 @@ p {
 }
 .example,
 footer {
-  border-top: 1px solid var(--rule);
-  padding: 95px 0;
+  padding: clamp(48px, 5vw, 78px) 0;
 }
 .example p {
   max-width: 355px;
@@ -573,8 +572,7 @@ fieldset:disabled .primary {
   grid-template-columns: 10px minmax(0, 1fr) auto;
   gap: 12px;
   align-items: center;
-  padding: 15px 0;
-  border-top: 1px solid var(--rule);
+  padding: 12px 0;
 }
 .mail-preview span {
   overflow: hidden;
@@ -582,8 +580,7 @@ fieldset:disabled .primary {
   text-overflow: ellipsis;
 }
 .faq details {
-  padding: 18px 0;
-  border-bottom: 1px solid var(--rule);
+  padding: 14px 0;
 }
 .faq summary {
   cursor: pointer;
@@ -609,4 +606,19 @@ fieldset:disabled .primary {
   .paper-demo {
     padding: 18px;
   }
+}
+
+html {
+  scrollbar-gutter: stable;
+}
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+dialog {
+  overscroll-behavior: contain;
+}
+.wrap pre,
+.studio pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
