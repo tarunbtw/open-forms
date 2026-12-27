@@ -13,7 +13,13 @@ export type Draft = {
   id?: string;
   version?: number;
 };
+export type LifecycleAction =
+  "pause" | "resume" | "archive" | "restore" | "regenerate";
 export type Form = Draft & {
+  status: "active" | "paused" | "archived";
+  archivedAt: string | null;
+  endpointRotatedAt: string | null;
+  updatedAt: string;
   id: string;
   version: number;
   publicId: string;

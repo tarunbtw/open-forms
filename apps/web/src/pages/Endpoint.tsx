@@ -50,7 +50,7 @@ export function Endpoint({
 }: {
   form: Form;
   url: string;
-  test: () => void;
+  test?: (() => void) | undefined;
 }) {
   const [copied, set] = useState(false);
   const payload = JSON.stringify(
@@ -106,7 +106,7 @@ export function Endpoint({
             {copied ? <Check /> : <Copy />}
           </button>
         </div>
-        <button className="btn primary" onClick={test}>
+        <button className="btn primary" disabled={!test} onClick={test}>
           Test form <ArrowRight />
         </button>
       </section>

@@ -380,6 +380,117 @@ test("different concurrent payloads have one winner, keys are scoped to a form, 
       .status,
   ).toBe(201);
 });
+test("pause, archive and restore preserve entries and enforce ownership", async () => {
+  now += 60000;
+  const { path, id } = await newEndpoint();
+  const action = (name: string, cookie = headers.cookie) =>
+    api(
+      "/" + id + "/" + name,
+      "POST",
+      name === "regenerate" ? { expectedPublicId: path.slice(6) } : {},
+      cookie,
+    );
+  const data = { email: "lifecycle@example.com" };
+  const saved = await keyed(path, "original", data);
+  expect(saved.status).toBe(201);
+  const receipt = await saved.json();
+  for (const name of ["pause", "resume", "archive", "restore", "regenerate"])
+    expect((await action(name, bob)).status).toBe(404);
+  expect((await action("restore")).status).toBe(409);
+  for (let i = 0; i < 2; i++)
+    expect(await (await action("pause")).json()).toMatchObject({
+      status: "paused",
+    });
+  const blocked = await keyed(path, "new", data);
+  expect(blocked.status).toBe(403);
+  expect(await blocked.json()).toMatchObject({ code: "FORM_PAUSED" });
+  expect(await (await keyed(path, "original", data)).json()).toEqual(receipt);
+  expect(
+    (await keyed(path, "original", { email: "different@example.com" })).status,
+  ).toBe(409);
+  const edit = { version: 1, name, fields: [email] };
+  expect((await api("/" + id, "PATCH", edit)).status).toBe(200);
+  expect(await (await action("archive")).json()).toMatchObject({
+    status: "archived",
+    archivedAt: expect.any(String),
+  });
+  for (const name of ["pause", "resume", "archive", "regenerate"])
+    expect((await action(name)).status).toBe(409);
+  expect((await api("/" + id, "PATCH", { ...edit, version: 2 })).status).toBe(
+    409,
+  );
+  expect((await keyed(path, "original", data)).status).toBe(404);
+  expect((await keyed(path, "new", data)).status).toBe(404);
+  expect(await entriesFor(id)).toHaveLength(1);
+  expect(await (await action("restore")).json()).toMatchObject({
+    status: "paused",
+    archivedAt: null,
+  });
+  expect((await keyed(path, "new", data)).status).toBe(403);
+  for (let i = 0; i < 2; i++)
+    expect(await (await action("resume")).json()).toMatchObject({
+      status: "active",
+    });
+  expect((await keyed(path, "new", data)).status).toBe(201);
+  expect(await entriesFor(id)).toHaveLength(2);
+  expect((await action("archive")).status).toBe(200);
+});
+test("concurrent submissions serialize with pause and competing endpoint rotations", async () => {
+  now += 60000;
+  const { path, id } = await newEndpoint();
+  const data = { email: "race@example.com" };
+  const first = await keyed(path, "initial", data);
+  expect(first.status).toBe(201);
+  const receipt = await first.json();
+  const burst = (prefix: string) =>
+    Promise.all(
+      Array.from({ length: 5 }, (_, i) => keyed(path, prefix + i, data)),
+    );
+  const [paused, attempts] = await Promise.all([
+    api("/" + id + "/pause", "POST"),
+    burst("pause"),
+  ]);
+  expect(paused.status).toBe(200);
+  for (const r of attempts) expect([201, 403]).toContain(r.status);
+  expect((await keyed(path, "late", data)).status).toBe(403);
+  expect((await api("/" + id + "/resume", "POST")).status).toBe(200);
+  const rotate = () =>
+    api("/" + id + "/regenerate", "POST", { expectedPublicId: path.slice(6) });
+  expect((await api("/" + id + "/regenerate", "POST")).status).toBe(400);
+  const [rotations, posts] = await Promise.all([
+    Promise.all([rotate(), rotate(), rotate()]),
+    burst("rotate"),
+  ]);
+  expect(rotations.map((r) => r.status).sort()).toEqual([200, 409, 409]);
+  for (const r of posts) expect([201, 404]).toContain(r.status);
+  const current = (await rotations.find((r) => r.status === 200)!.json()) as {
+    publicId: string;
+  };
+  const next = "/v1/f/" + current.publicId;
+  expect(next).not.toBe(path);
+  expect((await rotate()).status).toBe(409);
+  expect((await keyed(path, "initial", data)).status).toBe(404);
+  expect((await keyed(path, "late", data)).status).toBe(404);
+  expect(await (await keyed(next, "initial", data)).json()).toEqual(receipt);
+  expect((await keyed(next, "new", data)).status).toBe(201);
+  const accepted = [...attempts, ...posts].filter((r) => r.status === 201);
+  const rows = await entriesFor(id);
+  expect(rows).toHaveLength(2 + accepted.length);
+  for (const r of accepted) {
+    const { id } = (await r.json()) as { id: string };
+    expect(rows.map((row) => row.id)).toContain(id);
+  }
+  expect((await api("/" + id + "/pause", "POST")).status).toBe(200);
+  const rotated = await api("/" + id + "/regenerate", "POST", {
+    expectedPublicId: current.publicId,
+  });
+  expect(rotated.status).toBe(200);
+  const last = (await rotated.json()) as { publicId: string };
+  expect((await keyed(next, "initial", data)).status).toBe(404);
+  expect((await keyed("/v1/f/" + last.publicId, "other", data)).status).toBe(
+    403,
+  );
+});
 test("logout revokes both sessions and each user can sign in again", async () => {
   for (const [i, cookie] of [headers.cookie, bob].entries()) {
     expect((await auth("sign-out", {}, cookie)).ok).toBe(true);

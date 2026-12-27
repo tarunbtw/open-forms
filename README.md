@@ -28,6 +28,20 @@ An optional Git-ignored `apps/api/.env.local` overrides the database URL for loc
 - `POST /v1/f/:publicId` accepts JSON, URL-encoded or text-only multipart bodies up to 256 KiB. Valid submissions are stored with the exact schema version used for validation. Invalid fields return 422.
 - The dashboard currently loads the signed-in user’s entire inbox. Add pagination and review deployment limits before public deployment. Previous browser-only demo entries are not imported.
 
+## Form lifecycle
+
+Open a form and use **Form actions** beside its title. Only the owner can send `POST /api/forms/:id/:action` requests.
+
+| Action | Result |
+| --- | --- |
+| `pause` | Reject new submissions with 403 and `FORM_PAUSED`. Allow schema edits and exact retries of saved submissions. |
+| `resume` | Accept submissions again at the same URL. |
+| `archive` | Move an active or paused form to Archived. Return 404 on its public URL. Keep its schema, inbox and exports available. |
+| `restore` | Move an archived form to paused. Resume explicitly when ready. |
+| `regenerate` | Replace an active or paused form’s public URL. Send the current `expectedPublicId` in the JSON body. Update every integration after rotation. |
+
+Pause and resume are repeatable. Invalid transitions and stale rotations return 409. The old URL returns 404 immediately after rotation, including for previously accepted keys. The new URL retains the form’s idempotency history. Submissions hold a shared row lock through commit. Lifecycle operations lock the same form for update so a transition waits for in-flight writes and subsequent submissions use the new state.
+
 ## Submission limits and retries
 
 - The API accepts up to 20 attempts per IP and form, 60 per IP across forms, and 120 per form across IPs in a rolling 60-second window. An admitted attempt counts even if validation fails or a key is replayed. A blocked POST returns 429 with `Retry-After` in seconds. Wait at least that long before retrying.

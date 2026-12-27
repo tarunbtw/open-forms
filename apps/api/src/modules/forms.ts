@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { Database } from "../db/client";
 import { forms, versions, submissions } from "../db/schema";
 
+const generateEndpoint = () => "frm_" + randomBytes(15).toString("base64url");
 export const definition = z
   .object({ name: z.string().trim().min(1).max(48), fields: shape })
   .strict();
@@ -21,7 +22,7 @@ export function createForm(db: Database, ownerId: string, input: Definition) {
       .values({
         name: input.name,
         ownerId,
-        publicId: "frm_" + randomBytes(15).toString("base64url"),
+        publicId: generateEndpoint(),
       })
       .returning();
     if (!form) throw Error("Form insert failed");
@@ -41,11 +42,12 @@ export function reviseForm(
 ) {
   return db.transaction(async (tx) => {
     const [old] = await tx
-      .select({ version: forms.version })
+      .select({ version: forms.version, status: forms.status })
       .from(forms)
       .where(and(eq(forms.id, id), eq(forms.ownerId, ownerId)))
       .for("update");
     if (!old) return "missing";
+    if (old.status === "archived") return "archived";
     if (old.version !== expected) return "conflict";
     const [active] = await tx
       .select({ fields: versions.fields })
@@ -75,6 +77,10 @@ export async function listForms(db: Database, ownerId: string) {
       id: forms.id,
       name: forms.name,
       publicId: forms.publicId,
+      status: forms.status,
+      archivedAt: forms.archivedAt,
+      updatedAt: forms.updatedAt,
+      endpointRotatedAt: forms.endpointRotatedAt,
       version: forms.version,
       fields: versions.fields,
     })
@@ -127,11 +133,56 @@ export async function markRead(
     .returning({ id: submissions.id });
   return saved;
 }
-export async function resolveForm(db: Database, publicId: string) {
-  const [form] = await db
-    .select({ id: forms.id, version: forms.version, fields: versions.fields })
-    .from(forms)
-    .innerJoin(versions, current)
-    .where(eq(forms.publicId, publicId));
-  return form;
+
+export const actionSchema = z.enum([
+  "pause",
+  "resume",
+  "archive",
+  "restore",
+  "regenerate",
+]);
+export function changeLifecycle(
+  db: Database,
+  ownerId: string,
+  id: string,
+  action: z.infer<typeof actionSchema>,
+  expectedPublicId?: string,
+) {
+  return db.transaction(async (tx) => {
+    const owned = and(eq(forms.id, id), eq(forms.ownerId, ownerId));
+    const [form] = await tx.select().from(forms).where(owned).for("update");
+    if (!form) return "missing";
+    if (
+      action === "restore"
+        ? form.status !== "archived"
+        : form.status === "archived"
+    )
+      return "conflict";
+    if (action === "regenerate" && form.publicId !== expectedPublicId)
+      return "stale";
+    if (
+      (action === "pause" && form.status === "paused") ||
+      (action === "resume" && form.status === "active")
+    )
+      return form;
+    const changes: Partial<typeof forms.$inferInsert> =
+      action === "regenerate"
+        ? { publicId: generateEndpoint(), endpointRotatedAt: new Date() }
+        : {
+            status:
+              action === "archive"
+                ? "archived"
+                : action === "resume"
+                  ? "active"
+                  : "paused",
+            archivedAt: action === "archive" ? new Date() : null,
+          };
+    const [saved] = await tx
+      .update(forms)
+      .set(changes)
+      .where(owned)
+      .returning();
+    if (!saved) throw Error("Lifecycle update failed");
+    return saved;
+  });
 }

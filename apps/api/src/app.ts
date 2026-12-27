@@ -5,6 +5,8 @@ import { z } from "zod";
 import type { Database } from "./db/client";
 import {
   createForm,
+  changeLifecycle,
+  actionSchema,
   definition,
   listForms,
   markRead,
@@ -70,7 +72,10 @@ export function createApp(
     "*",
     bodyLimit({
       maxSize: 256 * 1024,
-      onError: (c) => c.json({ error: "Maximum body size is 256 KiB" }, 413),
+      onError: (c) =>
+        c.json({ error: "Maximum body size is 256 KiB" }, 413, {
+          Connection: "close",
+        }),
     }),
   );
   app.use(
@@ -138,6 +143,39 @@ export function createApp(
       );
     return c.json(await createForm(db, c.get("userId"), input.data), 201);
   });
+  app.post("/api/forms/:id/:action", async (c) => {
+    const { id, action } = c.req.param();
+    if (!uuid.safeParse(id).success)
+      return c.json({ error: "Invalid ID" }, 400);
+    const parsed = actionSchema.safeParse(action);
+    if (!parsed.success) return c.notFound();
+    let expected: string | undefined;
+    if (parsed.data === "regenerate") {
+      const body = z
+        .object({ expectedPublicId: z.string().min(1).max(128) })
+        .strict()
+        .safeParse(await c.req.json().catch(() => null));
+      if (!body.success)
+        return c.json({ error: "Supply the current endpoint ID" }, 400);
+      expected = body.data.expectedPublicId;
+    }
+    const result = await changeLifecycle(
+      db,
+      c.get("userId"),
+      id,
+      parsed.data,
+      expected,
+    );
+    if (result === "missing") return c.json({ error: "Form not found" }, 404);
+    if (result === "conflict")
+      return c.json(
+        { error: "Action unavailable for the current form status." },
+        409,
+      );
+    if (result === "stale")
+      return c.json({ error: "The endpoint has already changed." }, 409);
+    return c.json(result);
+  });
   app.patch("/api/forms/:id", async (c) => {
     const id = c.req.param("id");
     if (!uuid.safeParse(id).success)
@@ -156,6 +194,8 @@ export function createApp(
       input.data.version,
     );
     if (result === "missing") return c.json({ error: "Form not found" }, 404);
+    if (result === "archived")
+      return c.json({ error: "Restore the form before editing." }, 409);
     if (result === "conflict")
       return c.json(
         { error: "Schema changed. Reload before editing again." },

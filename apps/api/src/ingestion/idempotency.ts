@@ -15,7 +15,7 @@ export function fingerprint(fields: Record<string, unknown>) {
 }
 
 export async function previousSubmission(
-  db: Database,
+  db: Pick<Database,"select">,
   formId: string,
   key: string,
 ) {

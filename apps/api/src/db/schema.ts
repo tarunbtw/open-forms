@@ -92,11 +92,20 @@ export const verification = schema.table(
   (t) => [index("verification_identifier_idx").on(t.identifier)],
 );
 
+export const formStatus = schema.enum("form_status", [
+  "active",
+  "paused",
+  "archived",
+]);
 export const forms = schema.table(
   "forms",
   {
     id: uuid().defaultRandom().primaryKey(),
     ownerId: text("owner_id").references(() => user.id),
+    status: formStatus().notNull().default("active"),
+    updatedAt: updated(),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    endpointRotatedAt: timestamp("endpoint_rotated_at", { withTimezone: true }),
     publicId: text("public_id").notNull().unique(),
     name: text().notNull(),
     version: integer().notNull().default(1),
