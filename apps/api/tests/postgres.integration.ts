@@ -117,3 +117,18 @@ test("concurrent schema edits preserve prior submissions and the public URL", as
   expect(rows.map((r) => r.version)).toEqual([2, 1, 1]);
   expect(rows[0]?.values.score).toBe(4);
 });
+
+test("dashboard accepts both loopback names only on its configured port", async () => {
+  for (const origin of ["http://localhost:5173", "http://127.0.0.1:5173"]) {
+    const response = await app.request("/api/forms", {
+      headers: { ...headers, origin },
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("access-control-allow-origin")).toBe(origin);
+  }
+  const rejected = await app.request("/api/forms", {
+    headers: { ...headers, origin: "http://localhost:5174" },
+  });
+  expect(rejected.status).toBe(403);
+  expect(rejected.headers.has("access-control-allow-origin")).toBe(false);
+});

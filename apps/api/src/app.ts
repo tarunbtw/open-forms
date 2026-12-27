@@ -17,6 +17,13 @@ const change = definition.extend({ version: z.number().int().positive() });
 export const localOwner = "local-development";
 export function createApp(db: Database, origin: string, port: number) {
   const app = new Hono();
+  const dashboardOrigins = [origin];
+  const dashboard = new URL(origin);
+  if (["127.0.0.1", "localhost"].includes(dashboard.hostname)) {
+    dashboard.hostname =
+      dashboard.hostname === "localhost" ? "127.0.0.1" : "localhost";
+    dashboardOrigins.push(dashboard.origin);
+  }
   app.onError((error, c) => {
     console.error("Request failed", error.name);
     return c.json(
@@ -34,7 +41,7 @@ export function createApp(db: Database, origin: string, port: number) {
   app.use(
     "/api/*",
     cors({
-      origin,
+      origin: dashboardOrigins,
       allowHeaders: ["Content-Type", "X-Open-Forms"],
       allowMethods: ["GET", "POST", "PATCH"],
     }),
@@ -44,7 +51,7 @@ export function createApp(db: Database, origin: string, port: number) {
     const source = c.req.header("origin");
     if (
       !["127.0.0.1:" + port, "localhost:" + port].includes(host ?? "") ||
-      (source && source !== origin) ||
+      (source && !dashboardOrigins.includes(source)) ||
       c.req.header("x-open-forms") !== "local"
     )
       return c.json({ error: "Local dashboard only" }, 403);
