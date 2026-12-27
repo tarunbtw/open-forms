@@ -1,8 +1,5 @@
-import {
-  fieldKeySchema,
-  validateSubmissionPayload,
-  MAX_SCHEMA_FIELDS,
-} from "../../../../packages/shared/src/index";
+import { MAX_SCHEMA_FIELDS } from "./constants";
+import { fieldKeySchema, validateSubmissionPayload } from "./schema-dsl";
 import { z } from "zod";
 
 export const kinds = [
@@ -82,15 +79,5 @@ export function validate(fields: Field[], payload: unknown) {
   );
   if (!parsed.success)
     return { body: { errors: parsed.fieldErrors }, status: 422 };
-  const values = Object.fromEntries(
-    Object.entries(parsed.data)
-      .filter(([, v]) => v !== undefined)
-      .map(([k, v]) => [k, String(v)]),
-  );
-  return {
-    body: {
-      entry: { values, time: Date.now(), read: false, id: crypto.randomUUID() },
-    },
-    status: 201,
-  };
+  return { body: { entry: { values: parsed.data } }, status: 201 };
 }

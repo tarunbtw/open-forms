@@ -1,5 +1,11 @@
 import { sanitizePayloadObject } from "../security";
-import type { ParsedUploadedFile } from "../storage/r2";
+export interface ParsedUploadedFile {
+  fieldKey: string;
+  originalName: string;
+  declaredMimeType: string;
+  sizeBytes: number;
+  bytes: Uint8Array;
+}
 
 export interface ParsedSubmissionBody {
   fields: Record<string, unknown>;
@@ -94,7 +100,7 @@ export async function parseSubmissionRequest(req: Request): Promise<ParseBodyRes
       };
     }
     const params = new URLSearchParams(rawText);
-    const rawFields: Record<string, unknown> = {};
+    const rawFields: Record<string, unknown> = Object.create(null);
     for (const [k, v] of params.entries()) {
       appendFormValue(rawFields, k, v);
     }
@@ -133,7 +139,7 @@ export async function parseSubmissionRequest(req: Request): Promise<ParseBodyRes
         message: "Malformed multipart/form-data payload",
       };
     }
-    const rawFields: Record<string, unknown> = {};
+    const rawFields: Record<string, unknown> = Object.create(null);
     const files: ParsedUploadedFile[] = [];
     const fileCounts: Record<string, number> = {};
 

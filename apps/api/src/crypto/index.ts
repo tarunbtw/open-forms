@@ -1,4 +1,4 @@
-import { KEY_PREFIXES } from "@formsy/shared";
+import { KEY_PREFIXES } from "@open-forms/shared";
 import type { EncryptedEnvelope } from "../db/schema";
 
 const encoder = new TextEncoder();

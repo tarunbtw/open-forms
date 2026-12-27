@@ -1,148 +1,107 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
-import { secureHeaders } from "hono/secure-headers";
-import { ERROR_CODES } from "@formsy/shared";
-import { createAuth } from "./auth/better-auth";
-import type { AppVariables } from "./auth/middleware";
-import { createDb } from "./db/client";
-import { parseTrustedOrigins, validateWorkerEnv, type WorkerBindings } from "./env";
-import { createRateLimitService } from "./ratelimit";
-import { analyticsRoutes } from "./routes/analytics";
-import { apiKeyRoutes } from "./routes/api-keys";
-import { billingRoutes, dodoWebhookRoutes } from "./routes/billing";
-import { formRoutes } from "./routes/forms";
-import { ingestRoutes } from "./routes/ingest";
-import { fileDownloadRoutes, submissionRoutes } from "./routes/submissions";
-import { webhookRoutes } from "./routes/webhooks";
+import { bodyLimit } from "hono/body-limit";
+import { z } from "zod";
+import type { Database } from "./db/client";
+import {
+  createForm,
+  definition,
+  listForms,
+  markRead,
+  reviseForm,
+} from "./modules/forms";
+import { ingestion } from "./modules/ingestion";
 
-export function createApp() {
-  const app = new Hono<{
-    Bindings: WorkerBindings;
-    Variables: AppVariables;
-  }>();
-
-  app.use("*", secureHeaders());
-
+const uuid = z.string().uuid();
+const change = definition.extend({ version: z.number().int().positive() });
+export const localOwner = "local-development";
+export function createApp(db: Database, origin: string, port: number) {
+  const app = new Hono();
+  app.onError((error, c) => {
+    console.error("Request failed", error.name);
+    return c.json(
+      { error: "Request failed. Check the API and database." },
+      500,
+    );
+  });
+  app.use(
+    "*",
+    bodyLimit({
+      maxSize: 256 * 1024,
+      onError: (c) => c.json({ error: "Maximum body size is 256 KiB" }, 413),
+    }),
+  );
   app.use(
     "/api/*",
     cors({
-      origin: (origin, c) => {
-        if (!origin) return "";
-        const trusted = parseTrustedOrigins(c.env);
-        return trusted.includes(origin) ? origin : "";
-      },
-      credentials: true,
-      allowHeaders: ["Content-Type", "Authorization", "X-Formsy-Key", "Idempotency-Key"],
-      allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-      maxAge: 86400,
-    })
+      origin,
+      allowHeaders: ["Content-Type", "X-Open-Forms"],
+      allowMethods: ["GET", "POST", "PATCH"],
+    }),
   );
-
-  app.use("*", async (c, next) => {
-    if (c.req.path === "/health") {
-      await next();
-      return;
-    }
-    const dbConn = createDb(c.env.DATABASE_URL);
-    const auth = createAuth(dbConn.db, c.env);
-    c.set("db", dbConn.db);
-    c.set("auth", auth);
-    c.set("user", null);
-    try {
-      await next();
-    } finally {
-      try {
-        c.executionCtx.waitUntil(dbConn.close());
-      } catch {
-        void dbConn.close();
-      }
-    }
-  });
-
-  app.get("/health", (c) => {
-    const check = validateWorkerEnv(c.env);
-    return c.json({
-      status: "ok",
-      service: "formsy-api",
-      envConfigured: check.valid,
-    });
-  });
-
-  app.all("/api/auth/*", async (c) => {
-    if (c.req.method === "POST") {
-      const ip =
-        c.req.header("cf-connecting-ip") ??
-        c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ??
-        "unknown";
-      try {
-        const rl = createRateLimitService(c.env);
-        const decision = await rl.checkAuthRoute(ip, c.req.path);
-        if (!decision.success) {
-          return c.json(
-            {
-              error: {
-                code: ERROR_CODES.RATE_LIMIT_EXCEEDED,
-                message: "Too many auth requests. Please retry shortly.",
-              },
-            },
-            429
-          );
-        }
-      } catch {
-        return c.json(
-          {
-            error: {
-              code: ERROR_CODES.INTERNAL_ERROR,
-              message: "Rate limit service unavailable",
-            },
-          },
-          503
-        );
-      }
-    }
-    return c.get("auth").handler(c.req.raw);
-  });
-
-  const routes = app
-    .route("/v1/f", ingestRoutes)
-    .route("/api/webhooks", dodoWebhookRoutes)
-    .route("/api/forms", formRoutes)
-    .route("/api/forms", submissionRoutes)
-    .route("/api/forms", webhookRoutes)
-    .route("/api/files", fileDownloadRoutes)
-    .route("/api/keys", apiKeyRoutes)
-    .route("/api/analytics", analyticsRoutes)
-    .route("/api/billing", billingRoutes);
-
-  app.notFound((c) =>
-    c.json(
-      {
-        error: {
-          code: ERROR_CODES.NOT_FOUND,
-          message: `Route ${c.req.method} ${c.req.path} not found`,
-        },
-      },
-      404
+  app.use("/api/*", async (c, next) => {
+    const host = c.req.header("host");
+    const source = c.req.header("origin");
+    if (
+      !["127.0.0.1:" + port, "localhost:" + port].includes(host ?? "") ||
+      (source && source !== origin) ||
+      c.req.header("x-open-forms") !== "local"
     )
-  );
-
-  app.onError((err, c) => {
-    console.error("unhandled api error", err.message);
-    return c.json(
-      {
-        error: {
-          code: ERROR_CODES.INTERNAL_ERROR,
-          message: "Internal server error",
-        },
-      },
-      500
-    );
+      return c.json({ error: "Local dashboard only" }, 403);
+    c.header("Cache-Control", "no-store");
+    await next();
   });
-
-  return routes;
+  app.use(
+    "/v1/f/*",
+    cors({
+      origin: "*",
+      allowMethods: ["POST"],
+      allowHeaders: ["Content-Type"],
+    }),
+  );
+  app.route("/v1/f", ingestion(db));
+  app.get("/api/forms", async (c) => c.json(await listForms(db, localOwner)));
+  app.post("/api/forms", async (c) => {
+    const input = definition.safeParse(await c.req.json().catch(() => null));
+    if (!input.success)
+      return c.json(
+        { error: input.error.issues[0]?.message ?? "Invalid schema" },
+        422,
+      );
+    return c.json(await createForm(db, localOwner, input.data), 201);
+  });
+  app.patch("/api/forms/:id", async (c) => {
+    const id = c.req.param("id");
+    if (!uuid.safeParse(id).success)
+      return c.json({ error: "Invalid ID" }, 400);
+    const input = change.safeParse(await c.req.json().catch(() => null));
+    if (!input.success)
+      return c.json(
+        { error: input.error.issues[0]?.message ?? "Invalid schema" },
+        422,
+      );
+    const result = await reviseForm(
+      db,
+      localOwner,
+      id,
+      input.data,
+      input.data.version,
+    );
+    if (result === "missing") return c.json({ error: "Form not found" }, 404);
+    if (result === "conflict")
+      return c.json(
+        { error: "Schema changed. Reload before editing again." },
+        409,
+      );
+    return c.json(result);
+  });
+  app.patch("/api/forms/:formId/submissions/:id/read", async (c) => {
+    const { formId, id } = c.req.param();
+    if (!uuid.safeParse(id).success || !uuid.safeParse(formId).success)
+      return c.json({ error: "Invalid ID" }, 400);
+    const row = await markRead(db, localOwner, formId, id);
+    return row ? c.json(row) : c.json({ error: "Submission not found" }, 404);
+  });
+  return app;
 }
-
-const appInstance = createApp();
-
-export type AppType = typeof appInstance;
-export default appInstance;
+export type AppType = ReturnType<typeof createApp>;

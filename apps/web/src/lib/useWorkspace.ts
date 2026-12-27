@@ -1,74 +1,55 @@
-import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { loadForms, saveForms, type Form, type Entry } from "./preview";
+import { API_BASE_URL } from "./config";
+import type { Form, Draft } from "./forms";
 
-type Registered = { id: string; path: string; entries: Entry[] };
-function scope() {
-  const key = "open-forms.local-scope";
-  const id = localStorage.getItem(key) ?? crypto.randomUUID();
-  localStorage.setItem(key, id);
-  return id;
-}
-export function useWorkspace() {
-  const [forms, setForms] = useState(loadForms);
-  const definitions = forms.map(({ id, fields, version = 0 }) => ({
-    id,
-    fields,
-    version,
-  }));
-  const query = useQuery({
-    queryKey: ["local-forms", definitions],
-    queryFn: async ({ signal }): Promise<Registered[]> => {
-      const response = await fetch("/__demo/forms", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Open-Forms": "local",
-        },
-        body: JSON.stringify({ scope: scope(), forms: definitions }),
-        signal,
-      });
-      if (!response.ok) throw Error("Local server unavailable");
-      return response.json();
-    },
-    retry: false,
-    refetchInterval: 5000,
-    refetchOnWindowFocus: true,
-    staleTime: 0,
+async function request<T>(
+  path: string,
+  method = "GET",
+  data?: unknown,
+): Promise<T> {
+  const response = await fetch(API_BASE_URL + "/api/forms" + path, {
+    method,
+    headers: { "X-Open-Forms": "local", "Content-Type": "application/json" },
+    ...(data ? { body: JSON.stringify(data) } : {}),
   });
-  useEffect(() => {
-    if (!query.data) return;
-    setForms((current) => {
-      let changed = false;
-      const next = current.map((form) => {
-        const received =
-          query.data.find((f) => f.id === form.id)?.entries ?? [];
-        const fresh = received.filter(
-          (e) => !form.entries.some((row) => row.id === e.id),
-        );
-        if (!fresh.length) return form;
-        changed = true;
-        return { ...form, entries: [...fresh, ...form.entries] };
-      });
-      return changed ? next : current;
-    });
-  }, [query.data]);
-  useEffect(() => {
-    try {
-      saveForms(forms);
-    } catch {
-      toast.error(
-        "Browser storage is full. Export your responses before closing.",
-      );
-    }
-  }, [forms]);
-  function update(form: Form) {
-    setForms((prev) =>
-      prev.some((f) => f.id === form.id)
-        ? prev.map((f) => (f.id === form.id ? form : f))
-        : [form, ...prev],
-    );
-  }
-  return { forms, update, query };
+  const body = await response.json();
+  if (!response.ok) throw Error(body.error ?? "Unable to complete the request");
+  return body;
+}
+const key = ["forms"];
+export function useWorkspace() {
+  const client = useQueryClient();
+  const query = useQuery({
+    queryKey: key,
+    queryFn: () => request<Form[]>(""),
+    refetchInterval: 10000,
+    refetchOnWindowFocus: true,
+  });
+  const save = useMutation({
+    mutationFn: ({ id, ...input }: Draft) =>
+      request<Omit<Form, "entries">>(
+        id ? "/" + id : "",
+        id ? "PATCH" : "POST",
+        input,
+      ),
+    onSuccess: (form) => {
+      client.setQueryData<Form[]>(key, (forms = []) => [
+        {
+          ...form,
+          entries: forms.find((f) => f.id === form.id)?.entries ?? [],
+        },
+        ...forms.filter((f) => f.id !== form.id),
+      ]);
+      void client.invalidateQueries({ queryKey: key });
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  const read = useMutation({
+    mutationFn: ({ formId, id }: { formId: string; id: string }) =>
+      request("/" + formId + "/submissions/" + id + "/read", "PATCH"),
+    onSuccess: () => client.invalidateQueries({ queryKey: key }),
+    onError: () => toast.error("Could not mark submission as read."),
+  });
+  return { forms: query.data ?? [], query, save, read };
 }

@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, Check, ChevronDown } from "lucide-react";
 import { useState } from "react";
-import { formatBytes, PLAN_LIST } from "@formsy/shared";
+import { formatBytes, PLAN_LIST } from "@open-forms/shared";
 import { Button } from "../components/ui/primitives";
 import { PublicFooter, PublicHeader } from "../components/ui/public-chrome";
 

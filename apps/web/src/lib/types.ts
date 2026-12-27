@@ -6,7 +6,7 @@ import type {
   SubmissionStatus,
   SubscriptionStatus,
   ValidationMode,
-} from "@formsy/shared";
+} from "@open-forms/shared";
 
 export interface FormStats {
   formId: string;

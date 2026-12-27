@@ -7,8 +7,8 @@ import {
   ArrowUp,
   ArrowDown,
 } from "lucide-react";
-import { email, type Field, type Form } from "../lib/preview";
-import { kinds, shape } from "../lib/localSchema";
+import { email, type Field, type Draft, type Form } from "../lib/forms";
+import { kinds, shape } from "@open-forms/shared";
 const templates: Record<string, Field[]> = {
   Blank: [{ name: "", type: "text", required: true }],
   Contact: [
@@ -23,14 +23,17 @@ const templates: Record<string, Field[]> = {
   ],
 };
 export function Builder({
+  busy,
   form,
   save,
   cancel,
 }: {
+  busy: boolean;
   form: Form | undefined;
-  save: (form: Form) => void;
+  save: (form: Draft) => void;
   cancel: () => void;
 }) {
+  const [baseVersion] = useState(form?.version);
   const [name, setName] = useState(form?.name ?? "");
   const [rows, set] = useState<Field[]>(form?.fields ?? [email]);
   const [expanded, expand] = useState(-1);
@@ -55,11 +58,9 @@ export function Builder({
         if (!parsed.success) return fail(parsed.error.issues[0]!.message);
 
         save({
-          id: form?.id ?? crypto.randomUUID(),
+          ...(form ? { id: form.id, version: baseVersion! } : {}),
           name: name.trim(),
-          fields: rows,
-          entries: form?.entries ?? [],
-          version: Date.now(),
+          fields: parsed.data,
         });
       }}
     >
@@ -249,8 +250,8 @@ export function Builder({
         <button type="button" className="btn" onClick={cancel}>
           Cancel
         </button>
-        <button className="btn primary">
-          {form ? "Save schema" : "Create endpoint"}
+        <button className="btn primary" disabled={busy}>
+          {busy ? "Saving…" : form ? "Save schema" : "Create endpoint"}
           <ArrowRight />
         </button>
       </div>

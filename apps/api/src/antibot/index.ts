@@ -2,7 +2,7 @@ import {
   CAPTCHA_HEADER,
   SPAM_QUARANTINE_THRESHOLD,
   type CaptchaProvider,
-} from "@formsy/shared";
+} from "@open-forms/shared";
 import { decryptAesGcm } from "../crypto";
 import type { EncryptedEnvelope } from "../db/schema";
 

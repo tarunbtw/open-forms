@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
-import { email } from "../lib/preview";
-import { validate } from "../lib/localSchema";
+import { email } from "../lib/forms";
+import { validate } from "@open-forms/shared";
 import {
   Mail,
   ArrowRight,
@@ -93,7 +93,7 @@ function Walkthrough() {
               e.preventDefault();
               const result = validate([email], { email: address });
               fail(result.status !== 201);
-              accept(result.body.entry?.values.email ?? "");
+              accept(String(result.body.entry?.values.email ?? ""));
             }}
           >
             <label>
@@ -165,7 +165,7 @@ function Walkthrough() {
             ],
             [
               "Where do demo submissions go?",
-              "Your inbox lives in this browser. The local development server holds recent requests in memory until it restarts. Use sample data only.",
+              "Dashboard submissions are stored in PostgreSQL. The sample above stays in your browser. Use sample data only.",
             ],
             [
               "Can I use the endpoint on my live site?",
@@ -252,7 +252,7 @@ export function Docs() {
         <small>Documentation</small>
         <h2>Your first endpoint</h2>
         <p>
-          Use sample data only. The dashboard keeps your inbox in this browser.
+          Use sample data only. The dashboard stores submissions in PostgreSQL.
           Local endpoints run with the development server.
         </p>
         <h3>1. Define the fields</h3>
@@ -264,15 +264,13 @@ export function Docs() {
         <h3>2. Create the endpoint</h3>
         <p>
           Choose Create endpoint. Copy the URL or a generated HTML, cURL or
-          Fetch example. The local URL works on this machine. Reopen the
-          dashboard after restarting the server to register it again.
+          Fetch example. The local URL works on this machine. It stays the same
+          after restarting the API.
         </p>
         <h3>3. Test a submission</h3>
         <p>
           Open Test form. Try an invalid address to see a 422 response, then
-          submit alex@example.com. Choose View inbox after the 201 response. On
-          a static preview, the same validation runs in the browser without an
-          HTTP endpoint.
+          submit alex@example.com. Choose View inbox after the 201 response.
         </p>
         <h3>4. Connect your HTML</h3>
         <p>

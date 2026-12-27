@@ -1,12 +1,4 @@
-import { hc } from "hono/client";
-import type { AppType } from "@formsy/api";
 import { API_BASE_URL } from "./config";
-
-export const rpcClient = hc<AppType>(API_BASE_URL, {
-  init: {
-    credentials: "include",
-  },
-});
 
 export class ApiClientError extends Error {
   readonly status: number;

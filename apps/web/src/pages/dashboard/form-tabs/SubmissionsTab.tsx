@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { formatBytes } from "@formsy/shared";
+import { formatBytes } from "@open-forms/shared";
 import { Badge, Button, Input } from "../../../components/ui/primitives";
 import { API_BASE_URL, formatRelativeTime } from "../../../lib/config";
 import { apiRequest } from "../../../lib/rpc";

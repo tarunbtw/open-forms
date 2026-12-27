@@ -10,7 +10,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { formatBytes } from "@formsy/shared";
+import { formatBytes } from "@open-forms/shared";
 import { Badge, CopyButton } from "../../components/ui/primitives";
 import { EmptySocketSticker } from "../../components/ui/stickers";
 import { API_BASE_URL, formatRelativeTime } from "../../lib/config";

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 import { computeSpamScore, evaluateAntiBot } from "../antibot";
 import { encryptAesGcm } from "../crypto";
 import { decideOwnerEmailAction } from "../outbox/notifications";

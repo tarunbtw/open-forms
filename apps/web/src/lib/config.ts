@@ -8,7 +8,7 @@ export function cn(...inputs: ClassValue[]): string {
 function normalizeBaseUrl(raw: string): string {
   const trimmed = raw.trim().replace(/\/+$/, "");
   if (!trimmed) {
-    return "http://localhost:8787";
+    return "http://127.0.0.1:3000";
   }
   if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
     return trimmed;
@@ -21,7 +21,7 @@ function normalizeBaseUrl(raw: string): string {
 }
 
 export const API_BASE_URL = normalizeBaseUrl(
-  import.meta.env.VITE_API_URL ?? "http://localhost:8787"
+  import.meta.env.VITE_API_URL ?? "http://127.0.0.1:3000"
 );
 
 export function formatRelativeTime(iso: string): string {

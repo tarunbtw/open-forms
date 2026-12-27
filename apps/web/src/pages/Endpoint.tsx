@@ -2,8 +2,8 @@ import { useState } from "react";
 import { ArrowRight, Send, Copy, Check } from "lucide-react";
 import { toast } from "sonner";
 import { Snippet } from "./LandingPage";
-import type { Form, Field, Entry } from "../lib/preview";
-import { validate } from "../lib/localSchema";
+import type { Form, Field } from "../lib/forms";
+
 const example = {
   email: "alex@example.com",
   text: "Alex",
@@ -83,38 +83,29 @@ export function Endpoint({
     <>
       <section className="panel">
         <h3>Form endpoint</h3>
-        {url ? (
-          <>
-            <p>
-              Accepts JSON and URL-encoded forms while your local server is
-              running. Use sample data only.
-            </p>
-            <div className="address">
-              <b>POST</b>
-              <code>{url}</code>
-              <button
-                className="icon"
-                aria-label="Copy endpoint"
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(url);
-                    set(true);
-                    setTimeout(() => set(false), 1600);
-                  } catch {
-                    toast.error("Select the URL to copy it manually.");
-                  }
-                }}
-              >
-                {copied ? <Check /> : <Copy />}
-              </button>
-            </div>
-          </>
-        ) : (
-          <p>
-            Browser preview only. Start the local Vite server to get a working
-            URL.
-          </p>
-        )}
+        <p>
+          Accepts JSON and URL-encoded forms while your local server is running.
+          Use sample data only.
+        </p>
+        <div className="address">
+          <b>POST</b>
+          <code>{url}</code>
+          <button
+            className="icon"
+            aria-label="Copy endpoint"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(url);
+                set(true);
+                setTimeout(() => set(false), 1600);
+              } catch {
+                toast.error("Select the URL to copy it manually.");
+              }
+            }}
+          >
+            {copied ? <Check /> : <Copy />}
+          </button>
+        </div>
         <button className="btn primary" onClick={test}>
           Test form <ArrowRight />
         </button>
@@ -147,7 +138,7 @@ export function Tester({
 }: {
   form: Form;
   url: string;
-  finish: (entry?: Entry) => void;
+  finish: () => void;
   inbox: () => void;
 }) {
   const [result, set] = useState<{ status: number; body: unknown }>();
@@ -173,27 +164,19 @@ export function Tester({
           wait(true);
           set(undefined);
           try {
-            if (url) {
-              const response = await fetch(url, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: raw,
-              });
-              const body = await response.json();
-              set({ status: response.status, body });
-              if (response.ok) finish();
-            } else {
-              const response = validate(form.fields, JSON.parse(raw));
-              set(response);
-              if (response.body.entry) finish(response.body.entry);
-            }
+            const response = await fetch(url, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: raw,
+            });
+            const body = await response.json();
+            set({ status: response.status, body });
+            if (response.ok) finish();
           } catch {
             set({
               status: 0,
               body: {
-                error: url
-                  ? "Request failed. Check your local server."
-                  : "Invalid JSON",
+                error: "Request failed. Check your local server.",
               },
             });
           } finally {
@@ -254,7 +237,7 @@ export function Tester({
       </form>
       <section className="panel" aria-live="polite">
         <h3>Response</h3>
-        <p>{url ? "POST " + new URL(url).pathname : "Browser preview"}</p>
+        <p>POST {new URL(url).pathname}</p>
         {result ? (
           <>
             <strong className={result.status === 201 ? "success" : "failure"}>

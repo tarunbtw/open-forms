@@ -2,7 +2,7 @@ import {
   DISALLOWED_EXECUTABLE_EXTENSIONS,
   MAX_JSON_DEPTH,
   MAX_PAYLOAD_KEYS,
-} from "@formsy/shared";
+} from "@open-forms/shared";
 
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 

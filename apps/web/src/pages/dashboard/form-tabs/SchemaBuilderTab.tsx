@@ -8,7 +8,7 @@ import {
   type FieldType,
   type FormFieldDefinition,
   type ValidationMode,
-} from "@formsy/shared";
+} from "@open-forms/shared";
 import { Badge, Button, CodeBlock, Input, Label } from "../../../components/ui/primitives";
 import { apiRequest } from "../../../lib/rpc";
 import {

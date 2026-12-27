@@ -1,5 +1,5 @@
 {
-  "name": "@formsy/web",
+  "name": "@open-forms/web",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@formsy/shared": "workspace:*",
+    "@open-forms/shared": "*",
     "@tailwindcss/vite": "^4.1.13",
     "@tanstack/react-query": "^5.87.1",
     "@tanstack/react-router": "^1.131.34",
@@ -28,11 +28,10 @@
     "zod": "^3.24.2"
   },
   "devDependencies": {
-    "@formsy/api": "workspace:*",
     "@types/react": "^19.1.12",
     "@types/react-dom": "^19.1.9",
     "@vitejs/plugin-react": "^5.0.2",
     "typescript": "^5.8.3",
-    "vite": "^7.1.4"
+    "vite": "^8.4.6"
   }
 }

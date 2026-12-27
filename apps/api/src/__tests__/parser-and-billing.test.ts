@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 import { parseSubmissionRequest } from "../ingestion/parser";
 import { buildNextRetryDate } from "../outbox/webhooks";
 import { renderSubmissionAlertTemplate } from "../outbox/mailer";

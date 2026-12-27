@@ -1,20 +1,3 @@
-import { Resend } from "resend";
-
-export interface EmailSendParams {
-  apiKey: string;
-  from: string;
-  to: string[];
-  subject: string;
-  html: string;
-  text: string;
-}
-
-export interface EmailSendResult {
-  ok: boolean;
-  id?: string;
-  error?: string;
-}
-
 function escapeHtml(value: string): string {
   return value
     .replaceAll("&", "&amp;")
@@ -22,31 +5,6 @@ function escapeHtml(value: string): string {
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#39;");
-}
-
-export async function sendResendEmail(params: EmailSendParams): Promise<EmailSendResult> {
-  if (params.to.length === 0) {
-    return { ok: true };
-  }
-  const resend = new Resend(params.apiKey);
-  try {
-    const result = await resend.emails.send({
-      from: params.from,
-      to: params.to,
-      subject: params.subject,
-      html: params.html,
-      text: params.text,
-    });
-    if (result.error) {
-      return { ok: false, error: result.error.message };
-    }
-    return result.data?.id ? { ok: true, id: result.data.id } : { ok: true };
-  } catch (err) {
-    return {
-      ok: false,
-      error: err instanceof Error ? err.message : "Failed to send email via Resend",
-    };
-  }
 }
 
 export function renderAuthEmailTemplate(params: {

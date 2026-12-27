@@ -1,13 +1,13 @@
-import { localEndpoints } from "./localEndpoints";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
 export default defineConfig({
-  plugins: [localEndpoints, react(), tailwindcss()],
+  plugins: [react(), tailwindcss()],
   server: {
     port: 5173,
-    host: true,
+    host: "127.0.0.1",
+    strictPort: true,
   },
   build: {
     outDir: "dist",

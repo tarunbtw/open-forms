@@ -1,5 +1,5 @@
-import { describe, test, expect } from "bun:test";
-import { shape, validate, type Field } from "../src/lib/localSchema";
+import { describe, test, expect } from "vitest";
+import { shape, validate, type Field } from "@open-forms/shared";
 const email: Field = { name: "email", type: "email", required: true };
 const fields: Field[] = [
   email,
@@ -7,11 +7,11 @@ const fields: Field[] = [
   { name: "notes", type: "textarea", required: false, max: 10 },
 ];
 const valid = { email: "test@example.com" };
-describe("Dashboard demo schemas", () => {
+describe("Form schemas", () => {
   test("accepts HTML form encoding and optional fields", () => {
     const result = validate(fields, { ...valid, rating: "3", notes: "" });
     expect(result.status).toBe(201);
-    expect(result.body.entry?.values).toEqual({ ...valid, rating: "3" });
+    expect(result.body.entry?.values).toEqual({ ...valid, rating: 3 });
   });
   test("rejects missing, malformed and unexpected fields", () => {
     for (const payload of [{}, { email: "invalid" }, { ...valid, extra: 1 }])

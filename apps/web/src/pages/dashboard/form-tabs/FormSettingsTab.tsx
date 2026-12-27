@@ -8,7 +8,7 @@ import {
   EMAIL_NOTIFY_MODES,
   type CaptchaProvider,
   type EmailNotifyMode,
-} from "@formsy/shared";
+} from "@open-forms/shared";
 import { Button, CopyButton, Input, Label } from "../../../components/ui/primitives";
 import { apiRequest } from "../../../lib/rpc";
 import type { FormRecord } from "../../../lib/types";

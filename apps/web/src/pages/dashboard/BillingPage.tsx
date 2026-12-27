@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Check, ExternalLink } from "lucide-react";
 import { toast } from "sonner";
-import { formatBytes, PLAN_LIST } from "@formsy/shared";
+import { formatBytes, PLAN_LIST } from "@open-forms/shared";
 import { Badge, Button } from "../../components/ui/primitives";
 import { apiRequest } from "../../lib/rpc";
 import type { BillingResponse } from "../../lib/types";

@@ -1,3 +1,4 @@
+import { API_BASE_URL } from "../lib/config";
 import {
   Link,
   useNavigate,
@@ -25,7 +26,7 @@ import {
   Clock3,
 } from "lucide-react";
 import { Brand, ThemeButton, Missing } from "./LandingPage";
-import { download, type Form, type Entry } from "../lib/preview";
+import { download, type Form, type Entry, type Draft } from "../lib/forms";
 import { useWorkspace } from "../lib/useWorkspace";
 import { Builder } from "./FormBuilder";
 import { Tester, Endpoint } from "./Endpoint";
@@ -76,7 +77,7 @@ function format(time: number) {
 }
 const tabs = ["Inbox", "Schema", "Endpoint", "Test form"];
 export function Workspace() {
-  const { forms, update, query } = useWorkspace();
+  const { forms, save: mutation, read: markRead, query } = useWorkspace();
   const { formId } = useParams({ strict: false });
   const navigate = useNavigate();
   const path = useRouterState({ select: (s) => s.location.pathname });
@@ -112,6 +113,22 @@ export function Workspace() {
     view(null);
     exportAll(false);
   }, [path]);
+  if (!query.data)
+    return (
+      <main className="center">
+        <Brand />
+        {query.isError ? (
+          <>
+            <p role="alert">Cannot load forms. Check the API and database.</p>
+            <button className="btn" onClick={() => void query.refetch()}>
+              Retry
+            </button>
+          </>
+        ) : (
+          <p>Loading forms…</p>
+        )}
+      </main>
+    );
   if (formId && !selected) return <Missing />;
   const tab = tabs.find((t) => t === search.tab) ?? "Inbox";
   const all = forms
@@ -124,29 +141,20 @@ export function Workspace() {
   const title =
     selected?.name ??
     (creating ? "New form" : inbox ? "All submissions" : "Overview");
-  const url = query.isError
-    ? ""
-    : query.data?.find((f) => f.id === formId)?.path;
-  function go(form: Form, next: string) {
+  const url = selected ? API_BASE_URL + "/v1/f/" + selected.publicId : "";
+  function go(form: Pick<Form, "id">, next: string) {
     void navigate({
       to: "/dashboard/forms/$formId",
       params: { formId: form.id },
       search: { tab: next },
     });
   }
-  function save(form: Form) {
-    update(form);
-    go(form, "Endpoint");
+  function save(draft: Draft) {
+    mutation.mutate(draft, { onSuccess: (form) => go(form, "Endpoint") });
   }
   function read(form: Form, entry: Entry) {
     view(entry);
-    if (!entry.read)
-      update({
-        ...form,
-        entries: form.entries.map((e) =>
-          e === entry ? { ...e, read: true } : e,
-        ),
-      });
+    if (!entry.read) markRead.mutate({ formId: form.id, id: entry.id });
   }
   const links = (
     <>
@@ -222,7 +230,7 @@ export function Workspace() {
           </button>
           <div className="actions">
             <span className="local">
-              {query.isError ? "Browser demo" : "Local demo"}
+              {query.isError ? "Offline" : "Local workspace"}
             </span>
             <ThemeButton />
           </div>
@@ -289,12 +297,22 @@ export function Workspace() {
                 <h3>Forms</h3>
               </div>
               <section className="table-box">
-                <div className="form-summary heading">
-                  <span>Name</span>
-                  <span>Fields</span>
-                  <span>Submissions</span>
-                  <span>Last response</span>
-                </div>
+                {!forms.length ? (
+                  <div className="empty">
+                    <FileText />
+                    <p>Create your first form to receive submissions.</p>
+                    <Link className="textlink" to="/dashboard/new">
+                      Create form <ArrowRight />
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="form-summary heading">
+                    <span>Name</span>
+                    <span>Fields</span>
+                    <span>Submissions</span>
+                    <span>Last response</span>
+                  </div>
+                )}
                 {forms.map((f) => (
                   <Link
                     key={f.id}
@@ -329,6 +347,7 @@ export function Workspace() {
           {inbox && <Responses items={all} read={read} />}
           {creating && (
             <Builder
+              busy={mutation.isPending}
               form={undefined}
               save={save}
               cancel={() => void navigate({ to: "/dashboard" })}
@@ -355,6 +374,7 @@ export function Workspace() {
                 />
               ) : tab === "Schema" ? (
                 <Builder
+                  busy={mutation.isPending}
                   form={selected}
                   save={save}
                   cancel={() => go(selected, "Inbox")}
@@ -364,21 +384,14 @@ export function Workspace() {
               ) : tab === "Endpoint" ? (
                 <Endpoint
                   form={selected}
-                  url={url ? location.origin + url : ""}
+                  url={url}
                   test={() => go(selected, "Test form")}
                 />
               ) : (
                 <Tester
                   form={selected}
-                  url={url ? location.origin + url : ""}
-                  finish={(entry) => {
-                    if (entry)
-                      update({
-                        ...selected,
-                        entries: [entry, ...selected.entries],
-                      });
-                    else void query.refetch();
-                  }}
+                  url={url}
+                  finish={() => void query.refetch()}
                   inbox={() => go(selected, "Inbox")}
                 />
               )}
@@ -433,11 +446,13 @@ export function Workspace() {
       )}
       {detail && (
         <Modal title="Submission" close={() => view(null)}>
-          <time>{format(detail.time)}</time>
+          <time>
+            {format(detail.time)} · Schema v{detail.version}
+          </time>
           {Object.entries(detail.values).map(([k, v]) => (
             <div className="value" key={k}>
               <small>{k}</small>
-              {v || "—"}
+              {String(v ?? "—")}
             </div>
           ))}
         </Modal>
@@ -518,14 +533,16 @@ function Responses({
             >
               <i className={entry.read ? "" : "dot"} />
               <strong>
-                {entry.values.name ||
-                  entry.values.email ||
-                  vals[0] ||
-                  "Submission"}
+                {String(
+                  entry.values.name ??
+                    entry.values.email ??
+                    vals[0] ??
+                    "Submission",
+                )}
               </strong>
               <span>
                 {!test && <b>{form.name}</b>}
-                {entry.values.message || vals.slice(1).join(" · ")}
+                {String(entry.values.message ?? vals.slice(1).join(" · "))}
               </span>
               <time>{format(entry.time)}</time>
               <ChevronRight />

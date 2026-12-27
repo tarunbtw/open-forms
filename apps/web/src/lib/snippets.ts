@@ -1,4 +1,4 @@
-import type { FormFieldDefinition } from "@formsy/shared";
+import type { FormFieldDefinition } from "@open-forms/shared";
 import { API_BASE_URL } from "./config";
 
 function buildExampleValue(field: FormFieldDefinition): unknown {
