@@ -686,3 +686,24 @@ html:has(.studio) {
     justify-content: flex-end;
   }
 }
+.more {
+  margin: 16px auto;
+}
+.inbox-tools .search {
+  flex: 1;
+  min-width: 0;
+  margin-right: auto;
+}
+.export-links {
+  margin-top: 16px;
+}
+@media (max-width: 540px) {
+  .inbox-tools {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+  .inbox-tools .search {
+    flex-basis: 100%;
+    max-width: none;
+  }
+}

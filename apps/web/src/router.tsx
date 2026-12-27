@@ -1,4 +1,6 @@
 import {
+  type RouteComponent,
+  lazyRouteComponent,
   createRootRoute,
   createRoute,
   createRouter,
@@ -7,7 +9,10 @@ import {
 import { Toaster } from "sonner";
 import { LandingPage, Docs, Missing } from "./pages/LandingPage";
 import { Account } from "./pages/AuthPages";
-import { Workspace } from "./pages/Workspace";
+const Workspace = lazyRouteComponent(
+  () => import("./pages/Workspace"),
+  "Workspace",
+);
 
 const root = createRootRoute({
   component: () => (
@@ -18,7 +23,7 @@ const root = createRootRoute({
   ),
   notFoundComponent: Missing,
 });
-function page<T extends string>(path: T, component: () => React.JSX.Element) {
+function page<T extends string>(path: T, component: RouteComponent) {
   return createRoute({ getParentRoute: () => root, path, component });
 }
 const tree = root.addChildren([

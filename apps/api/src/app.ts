@@ -1,3 +1,6 @@
+import { HTTPException } from "hono/http-exception";
+import { detail, overview, inboxPage, formPage } from "./modules/pages";
+import { exportEntries } from "./modules/exports";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { bodyLimit } from "hono/body-limit";
@@ -8,7 +11,6 @@ import {
   changeLifecycle,
   actionSchema,
   definition,
-  listForms,
   markRead,
   reviseForm,
 } from "./modules/forms";
@@ -39,6 +41,8 @@ export function createApp(
   }
   const auth = createAuth(db, dashboardOrigins, baseURL);
   app.onError((error, c) => {
+    if (error instanceof HTTPException)
+      return c.json({ error: error.message }, error.status);
     console.error("Request failed", error.name);
     return c.json(
       { error: "Request failed. Check the API and database." },
@@ -131,8 +135,34 @@ export function createApp(
     await next();
   });
   app.route("/v1/f", ingestion(db));
+  app.get("/api/dashboard", async (c) =>
+    c.json(await overview(db, c.get("userId"), c.req.query("zone") ?? "UTC")),
+  );
   app.get("/api/forms", async (c) =>
-    c.json(await listForms(db, c.get("userId"))),
+    c.json(await formPage(db, c.get("userId"), c.req.query())),
+  );
+  app.get("/api/forms/:id", async (c) =>
+    c.json(await detail(db, c.get("userId"), c.req.param("id"))),
+  );
+  app.get("/api/submissions", async (c) =>
+    c.json(await inboxPage(db, c.get("userId"), null, c.req.query())),
+  );
+  app.get("/api/forms/:id/submissions", async (c) =>
+    c.json(
+      await inboxPage(db, c.get("userId"), c.req.param("id"), c.req.query()),
+    ),
+  );
+  app.get("/api/submissions/export", (c) =>
+    exportEntries(db, c.get("userId"), null, c.req.query(), c.req.raw.signal),
+  );
+  app.get("/api/forms/:id/submissions/export", (c) =>
+    exportEntries(
+      db,
+      c.get("userId"),
+      c.req.param("id"),
+      c.req.query(),
+      c.req.raw.signal,
+    ),
   );
   app.post("/api/forms", async (c) => {
     const input = definition.safeParse(await c.req.json().catch(() => null));

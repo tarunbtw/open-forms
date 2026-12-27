@@ -10,7 +10,7 @@ Use Node.js 22.12+ and npm. Start with a fresh PostgreSQL database or a Neon dev
 2. Copy `apps/api/.env.example` to `apps/api/.env` and set `DATABASE_URL`. Generate a unique `BETTER_AUTH_SECRET` with `openssl rand -hex 32` and store it in that file. For Neon use the direct connection string including its SSL parameters.
 3. Copy `apps/web/.env.example` to `apps/web/.env`. The default API is `http://127.0.0.1:3000`.
 4. Run `npm run db:migrate` and then `npm run dev`.
-5. [Create an account](http://127.0.0.1:5173/signup) with a password of at least 12 characters. Create a form, choose a template and save it. Use the generated cURL example or the Test form tab. The inbox refreshes while open.
+5. [Create an account](http://127.0.0.1:5173/signup) with a password of at least 12 characters. Create a form, choose a template and save it. Use the generated cURL example or the Test form tab. Use **New submissions available** to refresh the inbox without losing your place while reading.
 
 An optional Git-ignored `apps/api/.env.local` overrides the database URL for local development. If it also defines `LOCAL_PG_CTL` and `LOCAL_PG_DATA`, the dev scripts start the existing local PostgreSQL cluster when needed. It stays running after the web and API processes exit. No database is created automatically. To switch databases, move the override aside, run migrations against the target, then restart the app. Records stay in their original database.
 
@@ -26,7 +26,15 @@ An optional Git-ignored `apps/api/.env.local` overrides the database URL for loc
 - Form creation writes a form and its first schema in a single transaction. A deferred database constraint checks the active version at commit.
 - A schema change creates a new version under a row lock. A stale edit returns 409. Renaming a form preserves its schema version.
 - `POST /v1/f/:publicId` accepts JSON, URL-encoded or text-only multipart bodies up to 256 KiB. Valid submissions are stored with the exact schema version used for validation. Invalid fields return 422.
-- The dashboard currently loads the signed-in user’s entire inbox. Add pagination and review deployment limits before public deployment. Previous browser-only demo entries are not imported.
+
+## Pagination and downloads
+
+- `GET /api/dashboard` returns counts and the five most recent entries for active and paused forms. The browser supplies its time zone via `zone` for the daily count.
+- `GET /api/forms` returns summaries. Use `archived=true` for archived forms. `GET /api/forms/:id` includes the schema.
+- `GET /api/submissions` combines active and paused forms. `GET /api/forms/:id/submissions` includes entries for a single owned form, including an archived form.
+- Lists return 25 items by default. Pass `limit` from 1 to 100 and use `nextCursor` as the next request’s `cursor` until it is null. Results are newest first, ordered by creation timestamp and ID. Search with `q` and use `unread=true` in an inbox. Restart pagination when filters change. To check for newer entries, pass the first page’s `head` as `since` with the same filters.
+- Append `/export?format=csv` or `/export?format=json` to either submissions URL. Downloads apply the same search and unread filters across all pages. Each download uses one read-only repeatable-read transaction with a PostgreSQL cursor fetching 500 rows at a time. CSV columns cover all schema versions. Combined exports include the form ID and name.
+
 
 ## Form lifecycle
 
@@ -54,6 +62,7 @@ Pause and resume are repeatable. Invalid transitions and stale rotations return 
 
 - `npm test` runs unit tests.
 - `npm run test:db` exercises the API against the configured development database after migration. It starts an HTTP server, tests two accounts and their forms, then removes the test data.
+- `LARGE_INBOX=1 npm run test:db` also checks pagination and concurrent exports with 100,000 generated entries. Use a disposable development database on `127.0.0.1`.
 - `npm run build` type-checks the workspaces and builds the frontend. The server runs TypeScript through tsx.
 
 If the system resolver cannot find your Neon host, setting `NEON_DNS_FALLBACK=google` in `apps/api/.env.local` enables an optional DNS-over-HTTPS lookup on ENOTFOUND. It sends only the Neon hostname to Google Public DNS. PostgreSQL still verifies the original hostname over TLS.

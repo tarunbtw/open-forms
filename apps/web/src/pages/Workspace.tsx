@@ -28,8 +28,13 @@ import {
   CircleUserRound,
 } from "lucide-react";
 import { Brand, ThemeButton, Missing } from "./LandingPage";
-import { download, type Form, type Entry, type Draft } from "../lib/forms";
-import { useWorkspace } from "../lib/useWorkspace";
+import { type Item, type Form, type Entry, type Draft } from "../lib/forms";
+import {
+  useWorkspace,
+  useInbox,
+  useFormList,
+  useDebounce,
+} from "../lib/useWorkspace";
 import { Builder } from "./FormBuilder";
 import { Tester, Endpoint } from "./Endpoint";
 import "./workspace.css";
@@ -89,23 +94,24 @@ function Dashboard({
       setBusy(false);
     }
   }
+  const { formId } = useParams({ strict: false });
   const {
-    forms: records,
+    query,
+    stats,
+    detail: formQuery,
     lifecycle,
     save: mutation,
     read: markRead,
-    query,
-  } = useWorkspace(user.id);
-  const { formId } = useParams({ strict: false });
+  } = useWorkspace(user.id, formId);
   const navigate = useNavigate();
   const path = useRouterState({ select: (s) => s.location.pathname });
   const search = useSearch({ strict: false }) as { tab?: string };
   const archived = path === "/dashboard/archived";
-  const forms = records.filter((f) => f.status !== "archived");
-  const visible = archived
-    ? records.filter((f) => f.status === "archived")
-    : forms;
-  const selected = records.find((f) => f.id === formId);
+  const archive = useFormList(user.id, true, "", archived);
+  const list = archived ? archive : query;
+  const visible = list.items;
+  const forms = query.items;
+  const selected = formQuery.data;
   const creating = path === "/dashboard/new";
   const inbox = path === "/dashboard/inbox";
   const home = !archived && !selected && !creating && !inbox;
@@ -114,25 +120,7 @@ function Dashboard({
   const [find, show] = useState(false);
   const [term, filter] = useState("");
   const [detail, view] = useState<Entry | null>(null);
-  const [exporting, exportAll] = useState(false);
-  const [preparing, prepare] = useState(false);
-  async function openExport() {
-    prepare(true);
-    exportAll(true);
-    const result = await query.refetch();
-    prepare(false);
-    if (
-      result.isError ||
-      !result.data?.some((f) => f.id === formId && f.entries.length)
-    ) {
-      exportAll(false);
-      toast.error(
-        result.isError
-          ? "Could not refresh submissions. Try again."
-          : "No submissions to export.",
-      );
-    }
-  }
+  const matches = useFormList(user.id, false, useDebounce(term), find);
   useEffect(() => {
     function handle(e: KeyboardEvent) {
       if (
@@ -152,16 +140,21 @@ function Dashboard({
     open(false);
     show(false);
     view(null);
-    exportAll(false);
   }, [path]);
-  if (!query.data)
+  const pending = [
+    query,
+    stats,
+    ...(archived ? [archive] : []),
+    ...(formId ? [formQuery] : []),
+  ].find((r) => r.data === undefined);
+  if (pending)
     return (
       <main className="center">
         <Brand />
-        {query.isError ? (
+        {pending.isError ? (
           <>
             <p role="alert">Cannot load forms. Check the API and database.</p>
-            <button className="btn" onClick={() => void query.refetch()}>
+            <button className="btn" onClick={() => void pending.refetch()}>
               Retry
             </button>
           </>
@@ -175,16 +168,7 @@ function Dashboard({
     (t === "Test form" && selected?.status !== "active") ||
     (t === "Endpoint" && selected?.status === "archived");
   const tab = tabs.find((t) => t === search.tab && !unavailable(t)) ?? "Inbox";
-  const all = (selected ? [selected] : forms)
-    .flatMap((form) => form.entries.map((entry) => ({ entry, form })))
-    .sort((a, b) => b.entry.time - a.entry.time);
-  const unread = forms.reduce(
-    (n, f) => n + f.entries.filter((e) => !e.read).length,
-    0,
-  );
-  const today = all.filter(
-    (x) => new Date(x.entry.time).toDateString() === new Date().toDateString(),
-  ).length;
+  const { unread, today, recent } = stats.data!;
   const title =
     selected?.name ??
     (archived
@@ -205,7 +189,7 @@ function Dashboard({
   function save(draft: Draft) {
     mutation.mutate(draft, { onSuccess: (form) => go(form, "Endpoint") });
   }
-  function read(form: Form, entry: Entry) {
+  function read(form: Item["form"], entry: Entry) {
     view(entry);
     if (!entry.read) markRead.mutate({ formId: form.id, id: entry.id });
   }
@@ -229,15 +213,16 @@ function Dashboard({
         {forms.map((f) => (
           <Link
             key={f.id}
-            className={selected === f ? "chosen" : ""}
+            className={selected?.id === f.id ? "chosen" : ""}
             to="/dashboard/forms/$formId"
             params={{ formId: f.id }}
           >
             <FileText />
             <span>{f.name}</span>
-            <b>{f.entries.length}</b>
+            <b>{f.submissionCount}</b>
           </Link>
         ))}
+        <More page={query} />
       </div>
       <div className="bottom-links">
         <Link
@@ -291,7 +276,9 @@ function Dashboard({
             Find a form<kbd>⌘ K</kbd>
           </button>
           <div className="actions">
-            {query.isError && <small role="status">Offline</small>}
+            {(query.isError || stats.isError || formQuery.isError) && (
+              <small role="status">Offline</small>
+            )}
             <button
               className="icon"
               aria-label="Account"
@@ -339,8 +326,8 @@ function Dashboard({
                         (selected.fields.length === 1
                           ? " field · "
                           : " fields · ") +
-                        selected.entries.length +
-                        (selected.entries.length === 1
+                        selected.submissionCount +
+                        (selected.submissionCount === 1
                           ? " submission"
                           : " submissions")
                       : inbox
@@ -357,16 +344,6 @@ function Dashboard({
                 </Link>
               ) : (
                 <div className="actions">
-                  {tab === "Inbox" && (
-                    <button
-                      className="btn small"
-                      disabled={preparing}
-                      onClick={openExport}
-                    >
-                      <ArrowDownToLine />
-                      Export
-                    </button>
-                  )}
                   <FormActions
                     key={selected.id + selected.status}
                     form={selected}
@@ -403,8 +380,8 @@ function Dashboard({
                   <section className="stats">
                     {(
                       [
-                        [FileText, "Forms", forms.length],
-                        [MailOpen, "Submissions", all.length],
+                        [FileText, "Forms", stats.data!.forms],
+                        [MailOpen, "Submissions", stats.data!.submissions],
                         [Clock3, "Today", today],
                         [Mail, "Unread", unread],
                       ] as const
@@ -461,17 +438,18 @@ function Dashboard({
                         <Status form={f} />
                       </span>
                     </strong>
-                    <span>{f.fields.length}</span>
-                    <span>{f.entries.length}</span>
+                    <span>{f.fieldCount}</span>
+                    <span>{f.submissionCount}</span>
                     <time>
-                      {f.entries[0]
-                        ? format(f.entries[0].time)
+                      {f.lastResponse
+                        ? format(Date.parse(f.lastResponse))
                         : "No responses"}
                     </time>
                     <ChevronRight />
                   </Link>
                 ))}
               </section>
+              <More page={list} />
               {home && (
                 <>
                   <div className="split section-head">
@@ -480,12 +458,12 @@ function Dashboard({
                       View inbox <ArrowRight />
                     </Link>
                   </div>
-                  <Responses items={all.slice(0, 5)} read={read} compact />
+                  <Responses items={recent} read={read} compact />
                 </>
               )}
             </>
           )}
-          {inbox && <Responses items={all} read={read} />}
+          {inbox && <Feed userId={user.id} read={read} />}
           {creating && (
             <Builder
               busy={mutation.isPending}
@@ -516,8 +494,9 @@ function Dashboard({
                 ))}
               </div>
               {tab === "Inbox" ? (
-                <Responses
-                  items={all}
+                <Feed
+                  userId={user.id}
+                  formId={selected.id}
                   read={read}
                   test={
                     selected.status === "active"
@@ -558,7 +537,14 @@ function Dashboard({
                 <Tester
                   form={selected}
                   url={url}
-                  finish={() => void query.refetch()}
+                  finish={() => {
+                    void client.invalidateQueries({
+                      queryKey: ["workspace", user.id],
+                    });
+                    void client.resetQueries({
+                      queryKey: ["entries", user.id],
+                    });
+                  }}
                   inbox={() => go(selected, "Inbox")}
                 />
               )}
@@ -586,24 +572,24 @@ function Dashboard({
                 requestAnimationFrame(() => node.focus());
             }}
             placeholder="Search forms"
+            maxLength={200}
             value={term}
             onChange={(e) => filter(e.target.value)}
           />
           <div className="mobile-links">
-            {forms
-              .filter((f) => f.name.toLowerCase().includes(term.toLowerCase()))
-              .map((f) => (
-                <button
-                  key={f.id}
-                  onClick={() => {
-                    show(false);
-                    go(f, "Inbox");
-                  }}
-                >
-                  <FileText />
-                  {f.name}
-                </button>
-              ))}
+            {matches.items.map((f) => (
+              <button
+                key={f.id}
+                onClick={() => {
+                  show(false);
+                  go(f, "Inbox");
+                }}
+              >
+                <FileText />
+                {f.name}
+              </button>
+            ))}
+            <More page={matches} />
             <Link to="/dashboard/new" onClick={() => show(false)}>
               <Plus />
               New form
@@ -624,75 +610,156 @@ function Dashboard({
           ))}
         </Modal>
       )}
-      {exporting && selected && (
-        <Modal title="Export submissions" close={() => exportAll(false)}>
-          {preparing ? (
-            <p role="status">Refreshing submissions…</p>
-          ) : (
-            <div className="actions">
-              {(["csv", "json"] as const).map((format) => (
-                <button
-                  className="btn"
-                  key={format}
-                  onClick={() => {
-                    download(selected, format);
-                    exportAll(false);
-                  }}
-                >
-                  Download {format.toUpperCase()}
-                </button>
-              ))}
-            </div>
-          )}
-        </Modal>
-      )}
     </div>
   );
 }
+function More({
+  page,
+}: {
+  page: {
+    isFetchNextPageError: boolean;
+    hasNextPage: boolean;
+    isFetchingNextPage: boolean;
+    fetchNextPage: () => Promise<unknown>;
+  };
+}) {
+  if (!page.hasNextPage) return null;
+  return (
+    <button
+      className="btn small more"
+      disabled={page.isFetchingNextPage}
+      onClick={() => void page.fetchNextPage()}
+    >
+      {page.isFetchingNextPage
+        ? "Loading…"
+        : page.isFetchNextPageError
+          ? "Retry loading"
+          : "Load more"}
+    </button>
+  );
+}
+type ResponseProps = {
+  read: (form: Item["form"], entry: Entry) => void;
+  test?: (() => void) | undefined;
+};
+function Feed({
+  userId,
+  formId,
+  read,
+  test,
+}: ResponseProps & { userId: string; formId?: string }) {
+  const [q, search] = useState("");
+  const [unread, toggle] = useState(false);
+  const [exporting, show] = useState(false);
+  const [filtered, restrict] = useState(false);
+  const term = useDebounce(q);
+  const feed = useInbox(userId, formId, term, unread);
+  const filtering = unread || !!q.trim();
+  return (
+    <>
+      <div className="split tools inbox-tools">
+        <label className="search">
+          <Search />
+          <input
+            type="search"
+            aria-label="Search submissions"
+            placeholder="Search submissions"
+            maxLength={200}
+            value={q}
+            onChange={(e) => search(e.target.value)}
+          />
+        </label>
+        <button
+          className="btn small"
+          aria-pressed={unread}
+          onClick={() => toggle(!unread)}
+        >
+          Unread
+        </button>
+        <button
+          className="btn small"
+          onClick={() => {
+            restrict(filtering);
+            show(true);
+          }}
+        >
+          <ArrowDownToLine />
+          Export
+        </button>
+      </div>
+      {feed.hasNew && (
+        <button className="btn small more" onClick={() => void feed.refresh()}>
+          New submissions available
+        </button>
+      )}
+      {feed.isPending ? (
+        <p role="status">Loading submissions…</p>
+      ) : feed.isError && !feed.data ? (
+        <button className="btn" onClick={() => void feed.refetch()}>
+          Retry loading submissions
+        </button>
+      ) : (
+        <>
+          <Responses
+            items={feed.items}
+            read={read}
+            test={test}
+            filtered={filtering}
+          />
+          <More page={feed} />
+        </>
+      )}
+      {exporting && (
+        <Modal title="Export submissions" close={() => show(false)}>
+          {filtering ? (
+            <label>
+              Include
+              <select
+                value={filtered ? "filtered" : "all"}
+                onChange={(e) => restrict(e.target.value === "filtered")}
+              >
+                <option value="filtered">All matching submissions</option>
+                <option value="all">All submissions</option>
+              </select>
+            </label>
+          ) : (
+            <p>Includes all submissions across every page.</p>
+          )}
+          <div className="actions export-links">
+            {["csv", "json"].map((format) => (
+              <a
+                key={format}
+                className="btn"
+                download
+                href={
+                  feed.exportUrl +
+                  new URLSearchParams({
+                    format,
+                    ...(filtered
+                      ? { q: q.trim(), unread: String(unread) }
+                      : {}),
+                  })
+                }
+                onClick={() => show(false)}
+              >
+                Download {format.toUpperCase()}
+              </a>
+            ))}
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
 function Responses({
-  items,
+  items: rows,
   read,
   compact,
   test,
-}: {
-  items: { form: Form; entry: Entry }[];
-  read: (form: Form, e: Entry) => void;
-  compact?: boolean;
-  test?: (() => void) | undefined;
-}) {
-  const [q, search] = useState("");
-  const [unread, toggle] = useState(false);
-  const rows = items.filter(
-    ({ form, entry }) =>
-      (!unread || !entry.read) &&
-      [form.name, ...Object.values(entry.values)]
-        .join(" ")
-        .toLowerCase()
-        .includes(q.trim().toLowerCase()),
-  );
+  filtered,
+}: ResponseProps & { items: Item[]; compact?: boolean; filtered?: boolean }) {
   return (
     <>
-      {!compact && (
-        <div className="split tools">
-          <label className="search">
-            <Search />
-            <input
-              type="search"
-              aria-label="Search submissions"
-              placeholder="Search submissions"
-              value={q}
-              onChange={(e) => search(e.target.value)}
-            />
-          </label>
-          <button
-            className="btn small"
-            aria-pressed={unread}
-            onClick={() => toggle(!unread)}
-          >
-            Unread
-          </button>
-        </div>
-      )}
       <section className="table-box">
         {rows.map(({ form, entry }) => {
           const vals = Object.values(entry.values);
@@ -724,11 +791,9 @@ function Responses({
           <div className="empty">
             <Inbox />
             <p>
-              {items.length
-                ? "No matching submissions."
-                : "Your inbox is empty."}
+              {filtered ? "No matching submissions." : "Your inbox is empty."}
             </p>
-            {test && !items.length && (
+            {test && !filtered && (
               <button className="btn" onClick={test}>
                 Test form <ArrowRight />
               </button>

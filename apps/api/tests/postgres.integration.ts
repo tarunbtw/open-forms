@@ -64,20 +64,7 @@ const post = (data: unknown) =>
     headers: { "content-type": "application/json" },
     body: JSON.stringify(data),
   });
-async function inbox() {
-  const result = await api("");
-  const items = (await result.json()) as {
-    id: string;
-    entries: {
-      id: string;
-      version: number;
-      read: boolean;
-      values: Record<string, unknown>;
-    }[];
-  }[];
-  return items.find((f) => f.id === id)!.entries;
-}
-
+const inbox = () => entriesFor(id);
 beforeAll(async () => {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -234,13 +221,21 @@ test("two users only see and manage their own forms and submissions", async () =
     ).status,
   ).toBe(201);
   const list = (await (await api("", "GET", undefined, bob)).json()) as {
-    id: string;
-    entries: { id: string }[];
-  }[];
-  expect(list.map((f) => f.id)).toEqual([second.id]);
-  expect(list[0]!.entries).toHaveLength(1);
-  const first = (await (await api("")).json()) as { id: string }[];
-  expect(first.map((f) => f.id)).toEqual([id]);
+    items: { id: string; submissionCount: number }[];
+  };
+  expect(list.items.map((f) => f.id)).toEqual([second.id]);
+  expect(list.items[0]!.submissionCount).toBe(1);
+  const first = (await (await api("")).json()) as { items: { id: string }[] };
+  expect(first.items.map((f) => f.id)).toEqual([id]);
+  for (const suffix of [
+    "",
+    "/submissions",
+    "/submissions/export?format=json",
+  ]) {
+    expect((await api("/" + id + suffix, "GET", undefined, bob)).status).toBe(
+      404,
+    );
+  }
   expect(
     (await api("/" + id, "PATCH", { ...draft, version: 2 }, bob)).status,
   ).toBe(404);
@@ -284,11 +279,19 @@ function keyed(path: string, key: string, data: unknown, source = "192.0.2.1") {
   });
 }
 async function entriesFor(formId: string) {
-  const forms = (await (await api("")).json()) as {
-    id: string;
-    entries: { id: string; values: { email: string } }[];
-  }[];
-  return forms.find((f) => f.id === formId)!.entries;
+  const result = await api("/" + formId + "/submissions");
+  expect(result.status).toBe(200);
+  const page = (await result.json()) as {
+    items: {
+      entry: {
+        id: string;
+        version: number;
+        read: boolean;
+        values: { email: string; score?: number };
+      };
+    }[];
+  };
+  return page.items.map((r) => r.entry);
 }
 test("a concurrent burst stores one row and throttled retries recover after the window", async () => {
   now += 60000;
@@ -491,6 +494,196 @@ test("concurrent submissions serialize with pause and competing endpoint rotatio
     403,
   );
 });
+type InboxPage = {
+  items: {
+    form: { id: string };
+    entry: { id: string; values: { email: string } };
+  }[];
+  nextCursor: string | null;
+  head: string | null;
+};
+async function pageOf(path: string) {
+  const response = await request("/api" + path, { headers });
+  expect(response.status).toBe(200);
+  return (await response.json()) as InboxPage;
+}
+async function seedEntries(formId: string, count: number) {
+  await pool.query(
+    `insert into open_forms.submissions (form_id,version,payload,created_at,read_at)
+ select $1,1,jsonb_build_object('email','fixture-'||n||'@example.com','score',n),
+ '2025-01-01 00:00:00.123456+00'::timestamptz+(n/40)*interval '1 microsecond',
+ case when n%2=0 then now() end from generate_series(1,$2::int) n`,
+    [formId, count],
+  );
+}
+test("cursor ties, filters, ownership, and new entries during traversal", async () => {
+  now += 60000;
+  const { id, path } = await newEndpoint();
+  await seedEntries(id, 82);
+  const base = "/forms/" + id + "/submissions";
+  const first = await pageOf(base);
+  expect(first.items).toHaveLength(25);
+  const combined = await pageOf("/submissions?q=fixture-");
+  const receipt = await keyed(path, "later", {
+    email: "fixture-later@example.com",
+  });
+  expect(receipt.status).toBe(201);
+  const saved = (await receipt.json()) as { id: string };
+  for (const [route, start] of [
+    [base + "?", first],
+    ["/submissions?q=fixture-&", combined],
+  ] as const) {
+    const newer = await pageOf(route + "since=" + start.head);
+    expect(newer.items.map((r) => r.entry.id)).toEqual([saved.id]);
+    let current = start;
+    const seen = current.items.map((r) => r.entry.id);
+    while (current.nextCursor) {
+      current = await pageOf(route + "cursor=" + current.nextCursor);
+      seen.push(...current.items.map((r) => r.entry.id));
+      expect(seen.length).toBeLessThanOrEqual(82);
+    }
+    expect(seen).toHaveLength(82);
+    expect(new Set(seen).size).toBe(82);
+    expect(seen).not.toContain(saved.id);
+  }
+  const filtered = await pageOf(base + "?q=fixture-8&unread=true");
+  expect(filtered.items.map((x) => x.entry.values.email)).toEqual([
+    "fixture-81@example.com",
+  ]);
+  for (const suffix of [
+    "cursor=bad",
+    "limit=101",
+    "limit=0",
+    "q=x&cursor=" + first.nextCursor,
+    "cursor=" + combined.nextCursor,
+  ]) {
+    expect((await api("/" + id + "/submissions?" + suffix)).status).toBe(400);
+  }
+  const overview = await request("/api/dashboard?zone=Asia%2FKolkata", {
+    headers,
+  });
+  expect(overview.status).toBe(200);
+  expect(
+    ((await overview.json()) as { recent: unknown[] }).recent,
+  ).toHaveLength(5);
+  const listed = (await (await api("?limit=1")).json()) as {
+    items: { id: string }[];
+    nextCursor: string;
+  };
+  expect(listed.items).toHaveLength(1);
+  expect(listed.items[0]).not.toHaveProperty("entries");
+  expect(listed.items[0]).not.toHaveProperty("fields");
+  const next = (await (
+    await api("?limit=1&cursor=" + listed.nextCursor)
+  ).json()) as { items: { id: string }[] };
+  expect(next.items[0]?.id).not.toBe(listed.items[0]?.id);
+  expect(
+    (await api("?cursor=" + listed.nextCursor, "GET", undefined, bob)).status,
+  ).toBe(400);
+  const exported = await api(
+    "/" + id + "/submissions/export?format=json&q=fixture-8&unread=true",
+  );
+  expect(await exported.json()).toEqual(filtered.items.map((r) => r.entry));
+  const combinedExport = await request(
+    "/api/submissions/export?format=json&q=fixture-",
+    { headers: { ...headers, cookie: bob } },
+  );
+  expect(await combinedExport.json()).toEqual([]);
+  expect(
+    (await api("/" + id + "/submissions/export?format=csv&limit=1")).status,
+  ).toBe(400);
+  expect(
+    (
+      await api("/" + id, "PATCH", {
+        version: 1,
+        name,
+        fields: [email, { name: "notes", type: "text", required: false }],
+      })
+    ).status,
+  ).toBe(200);
+  expect(
+    (
+      await keyed(path, "csv", {
+        email: "notes@example.com",
+        notes: '=1,"quoted"',
+      })
+    ).status,
+  ).toBe(201);
+  const csv = await (
+    await api("/" + id + "/submissions/export?format=csv")
+  ).text();
+  expect(csv.split("\r\n")[0]).toBe('"Submitted at","email","notes","score"');
+  expect(csv).toContain(`"'=1,""quoted"""`);
+  expect(csv.split("\r\n")).toHaveLength(86);
+  expect((await api("/" + id + "/archive", "POST")).status).toBe(200);
+  expect((await pageOf("/submissions?q=fixture-")).items).toHaveLength(0);
+  expect((await pageOf(base)).items).toHaveLength(25);
+  expect((await api("/" + id + "/submissions/export?format=json")).status).toBe(
+    200,
+  );
+});
+test.skipIf(process.env.LARGE_INBOX !== "1")(
+  "100k rows, deep pages, snapshot export and cancellation",
+  async () => {
+    expect(new URL(process.env.DATABASE_URL!).hostname).toBe("127.0.0.1");
+    now += 60000;
+    const { id, path } = await newEndpoint();
+    await seedEntries(id, 100000);
+    const route = "/forms/" + id + "/submissions";
+    const expected = await pool.query(
+      "select id from open_forms.submissions where form_id=$1 order by created_at desc,id desc",
+      [id],
+    );
+    let cursor = "";
+    const ids: string[] = [];
+    for (let i = 0; i < 1000; i++) {
+      const page = await pageOf(route + "?limit=100" + cursor);
+      if (i === 0)
+        expect(
+          (await keyed(path, "incoming", { email: "fresh@example.com" }))
+            .status,
+        ).toBe(201);
+      ids.push(...page.items.map((x) => x.entry.id));
+      expect(page.items).toHaveLength(100);
+      expect(page.nextCursor === null).toBe(i === 999);
+      cursor = "&cursor=" + page.nextCursor;
+    }
+    expect(ids).toEqual(expected.rows.map((r) => r.id));
+    const response = await api("/" + id + "/submissions/export?format=json");
+    expect(response.status).toBe(200);
+    expect(response.headers.has("content-length")).toBe(false);
+    const reader = response.body!.getReader();
+    const first = await reader.read();
+    expect(first.done).toBe(false);
+    expect(
+      (await keyed(path, "during", { email: "during@example.com" })).status,
+    ).toBe(201);
+    const chunks = [Buffer.from(first.value!)];
+    for (;;) {
+      const batch = await reader.read();
+      if (batch.done) break;
+      chunks.push(Buffer.from(batch.value));
+    }
+    const records = JSON.parse(Buffer.concat(chunks).toString()) as {
+      id: string;
+      values: { email: string };
+    }[];
+    expect(records).toHaveLength(100001);
+    expect(new Set(records.map((r) => r.id)).size).toBe(100001);
+    expect(records[0]?.values.email).toBe("fresh@example.com");
+    expect(records.some((r) => r.values.email === "during@example.com")).toBe(
+      false,
+    );
+    const csv = await api("/" + id + "/submissions/export?format=csv");
+    expect((await csv.text()).split("\r\n")).toHaveLength(100004);
+    const interrupted = await api("/" + id + "/submissions/export?format=json");
+    await interrupted.body!.cancel();
+    await expect
+      .poll(() => pool.totalCount - pool.idleCount, { timeout: 4000 })
+      .toBe(0);
+  },
+  120000,
+);
 test("logout revokes both sessions and each user can sign in again", async () => {
   for (const [i, cookie] of [headers.cookie, bob].entries()) {
     expect((await auth("sign-out", {}, cookie)).ok).toBe(true);

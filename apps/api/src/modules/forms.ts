@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { and, eq, desc } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { shape } from "@open-forms/shared";
 import { z } from "zod";
 import type { Database } from "../db/client";
@@ -10,11 +10,6 @@ export const definition = z
   .object({ name: z.string().trim().min(1).max(48), fields: shape })
   .strict();
 type Definition = z.infer<typeof definition>;
-const current = and(
-  eq(forms.id, versions.formId),
-  eq(forms.version, versions.version),
-);
-
 export function createForm(db: Database, ownerId: string, input: Definition) {
   return db.transaction(async (tx) => {
     const [form] = await tx
@@ -29,7 +24,12 @@ export function createForm(db: Database, ownerId: string, input: Definition) {
     await tx
       .insert(versions)
       .values({ formId: form.id, version: form.version, fields: input.fields });
-    return { ...form, fields: input.fields, entries: [] };
+    return {
+      ...form,
+      fields: input.fields,
+      submissionCount: 0,
+      lastResponse: null,
+    };
   });
 }
 
@@ -71,47 +71,6 @@ export function reviseForm(
   });
 }
 
-export async function listForms(db: Database, ownerId: string) {
-  const records = await db
-    .select({
-      id: forms.id,
-      name: forms.name,
-      publicId: forms.publicId,
-      status: forms.status,
-      archivedAt: forms.archivedAt,
-      updatedAt: forms.updatedAt,
-      endpointRotatedAt: forms.endpointRotatedAt,
-      version: forms.version,
-      fields: versions.fields,
-    })
-    .from(forms)
-    .innerJoin(versions, current)
-    .where(eq(forms.ownerId, ownerId))
-    .orderBy(desc(forms.createdAt));
-  const rows = await db
-    .select({ entry: submissions })
-    .from(submissions)
-    .innerJoin(forms, eq(forms.id, submissions.formId))
-    .where(eq(forms.ownerId, ownerId))
-    .orderBy(desc(submissions.createdAt), desc(submissions.id));
-  const grouped = new Map<string, typeof rows>();
-  for (const row of rows) {
-    const key = row.entry.formId;
-    const entries = grouped.get(key) ?? [];
-    entries.push(row);
-    grouped.set(key, entries);
-  }
-  return records.map((f) => ({
-    ...f,
-    entries: (grouped.get(f.id) ?? []).map(({ entry: e }) => ({
-      id: e.id,
-      time: e.createdAt.getTime(),
-      values: e.payload,
-      read: e.readAt !== null,
-      version: e.version,
-    })),
-  }));
-}
 export async function markRead(
   db: Database,
   ownerId: string,

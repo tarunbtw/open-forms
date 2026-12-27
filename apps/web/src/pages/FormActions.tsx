@@ -10,7 +10,7 @@ import {
 import type { Form, LifecycleAction } from "../lib/forms";
 import { Modal } from "./Modal";
 
-export function Status({ form }: { form: Form }) {
+export function Status({ form }: { form: Pick<Form, "status"> }) {
   return <span className={"form-status " + form.status}>{form.status}</span>;
 }
 
