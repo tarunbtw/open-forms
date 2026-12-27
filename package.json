@@ -1,5 +1,5 @@
 {
-  "name": "formsy",
+  "name": "open-forms",
   "private": true,
   "workspaces": [
     "packages/*",

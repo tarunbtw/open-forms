@@ -10,7 +10,7 @@ interface ThemeContextValue {
   cycleMode: () => void;
 }
 
-const STORAGE_KEY = "formsy-theme";
+const STORAGE_KEY = "open-forms-theme";
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 function readStoredMode(): ThemeMode {
