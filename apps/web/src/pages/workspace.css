@@ -747,3 +747,31 @@ html:has(.studio) {
 .studio button.row:enabled:active {
   transform: none;
 }
+.delete-panel {
+  overflow-wrap: anywhere;
+}
+.delete-panel .textlink,
+.delete-panel > button,
+.delete-panel form,
+.account-info .delete-entry {
+  margin-top: 16px;
+}
+.delete-panel .btn:not(.confirm-buttons .btn) {
+  width: 100%;
+}
+.delete-panel .confirm-buttons {
+  flex-wrap: wrap;
+}
+.delete-panel strong {
+  white-space: pre-wrap;
+}
+.delete-panel [role="alert"],
+.studio .delete-entry {
+  color: var(--accent);
+}
+.delete-panel input {
+  margin-bottom: 12px;
+}
+.delete-panel p {
+  margin-bottom: 8px;
+}

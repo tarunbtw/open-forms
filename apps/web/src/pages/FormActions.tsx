@@ -1,3 +1,4 @@
+import { DeleteForm } from "./Deletion";
 import { useRef, useState, useEffect } from "react";
 import {
   Archive,
@@ -15,14 +16,17 @@ export function Status({ form }: { form: Pick<Form, "status"> }) {
 }
 
 export function FormActions({
+  userId,
   form,
   busy,
   run,
 }: {
+  userId: string;
   form: Form;
   busy: boolean;
   run: (form: Form, action: LifecycleAction) => void;
 }) {
+  const [deleting, setDeleting] = useState(false);
   const [open, show] = useState(false);
   const [confirmation, confirm] = useState<{
     form: Form;
@@ -40,14 +44,30 @@ export function FormActions({
   }, [open]);
   if (form.status === "archived")
     return (
-      <button
-        className="btn small"
-        disabled={busy}
-        onClick={() => run(form, "restore")}
-      >
-        <ArchiveRestore />
-        Restore
-      </button>
+      <>
+        <button
+          className="btn small delete-entry"
+          disabled={busy}
+          onClick={() => setDeleting(true)}
+        >
+          Delete form
+        </button>
+        {deleting && (
+          <DeleteForm
+            form={form}
+            userId={userId}
+            close={() => setDeleting(false)}
+          />
+        )}
+        <button
+          className="btn small"
+          disabled={busy}
+          onClick={() => run(form, "restore")}
+        >
+          <ArchiveRestore />
+          Restore
+        </button>
+      </>
     );
   const active = form.status === "active";
   const rotating = confirmation?.action === "regenerate";

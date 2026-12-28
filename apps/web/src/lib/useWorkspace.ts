@@ -25,7 +25,7 @@ export function useDebounce(input: string) {
   }, [input]);
   return value.trim();
 }
-function useRequest(userId: string) {
+export function useRequest(userId: string) {
   const client = useQueryClient();
   return async function request<T>(
     path: string,
@@ -47,6 +47,7 @@ function useRequest(userId: string) {
       window.location.replace("/login");
       throw Error("Session expired");
     }
+    if (response.status === 204) return undefined as T;
     const body = await response.json();
     if (!response.ok)
       throw Error(body.error ?? "Unable to complete the request");

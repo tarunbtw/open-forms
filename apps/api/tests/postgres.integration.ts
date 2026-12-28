@@ -1,3 +1,4 @@
+import { removeAccount } from "../src/modules/deletion";
 import { generateKeyPair, exportJWK, SignJWT } from "jose";
 import { createHash } from "node:crypto";
 import { googleOptions } from "../src/google";
@@ -130,7 +131,7 @@ async function register(account: (typeof accounts)[number]) {
   }
   const verify = await request(
     "/api/auth/verify-email?token=" + encodeURIComponent(token),
-    { headers },
+    { headers: { ...headers, cookie: "" } },
   );
   return cookieFor(verify);
 }
@@ -471,6 +472,56 @@ test("Google sign-in, explicit linking and identity isolation", async () => {
       404,
     );
     expect((await (await start())()).url).toBe(origin + "/dashboard");
+    const current = signup.cookie;
+    const begin = async () => {
+      const start = await manage(current, "/reauthenticate/google", "POST", {});
+      expect(start.status).toBe(200);
+      const url = new URL((await start.json()).url);
+      nonce = url.searchParams.get("nonce");
+      expect(nonce).toBeTruthy();
+      challenge = url.searchParams.get("code_challenge")!;
+      const state = url.searchParams.get("state");
+      expect(state).toMatch(/^delete\./);
+      return (cookie = current) =>
+        request("/api/auth/callback/google?code=test&state=" + state, {
+          headers: { cookie },
+          redirect: "manual",
+        });
+    };
+    expect(
+      await (await manage(current, "/deletion-summary")).json(),
+    ).toMatchObject({ google: true, password: false, verifiedUntil: null });
+    const originalSubject = claims.sub;
+    const wrong = await begin();
+    claims.sub = crypto.randomUUID();
+    expect((await wrong()).headers.get("location")).toBe(
+      origin + "/dashboard?deletion=failed",
+    );
+    claims.sub = originalSubject;
+    expect((await wrong()).headers.get("location")).toBe(
+      origin + "/dashboard?deletion=failed",
+    );
+    expect((await erase(current)).status).toBe(403);
+    const badNonce = await begin();
+    nonce = "wrong";
+    expect((await badNonce()).headers.get("location")).toBe(
+      origin + "/dashboard?deletion=failed",
+    );
+    const correct = await begin();
+    expect((await correct(bob)).headers.get("location")).toBe(
+      origin + "/dashboard?deletion=failed",
+    );
+    const success = await correct();
+    expect(success.headers.get("location")).toBe(
+      origin + "/dashboard?deletion=confirm",
+    );
+    const cookie = current + "; " + grantCookie(success);
+    expect((await api("", "GET", undefined, current)).status).toBe(200);
+    const responses = await Promise.all([erase(cookie), erase(cookie)]);
+    expect(responses.filter((r) => r.status === 204)).toHaveLength(1);
+    expect(responses.some((r) => [401, 403].includes(r.status))).toBe(true);
+    expect((await api("", "GET", undefined, current)).status).toBe(401);
+    expect((await api("/" + id)).status).toBe(200);
   } finally {
     vi.useRealTimers();
     intercept.mockRestore();
@@ -676,6 +727,65 @@ test("different concurrent payloads have one winner, keys are scoped to a form, 
       .status,
   ).toBe(201);
 });
+function manage(cookie: string, path: string, method = "GET", body?: unknown) {
+  return request("/api/account" + path, {
+    headers: { ...headers, cookie },
+    method,
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+}
+function grantCookie(response: Response) {
+  const receipt = response.headers
+    .getSetCookie()
+    .find((c) => c.startsWith("open-forms.delete="));
+  expect(receipt).toMatch(/HttpOnly/i);
+  return receipt!.split(";")[0]!;
+}
+const erase = (cookie: string) =>
+  manage(cookie, "", "DELETE", { confirmation: "DELETE" });
+
+test("only owners can erase an archived form, once, including all versions", async () => {
+  now += 60000;
+  const { path, id } = await newEndpoint();
+  const route = "/" + id;
+  const data = { email: "archive@example.com" };
+  expect((await keyed(path, "key", data)).status).toBe(201);
+  expect(
+    (await api(route, "PATCH", { name, version: 1, fields: [email] })).ok,
+  ).toBe(true);
+  const archive = async () => ({
+    name,
+    archivedAt: (await (await api(route + "/archive", "POST", {})).json())
+      .archivedAt,
+  });
+  const first = await archive();
+  expect((await api(route, "DELETE", first, bob)).status).toBe(404);
+  expect((await api(route, "DELETE", { ...first, name: "wrong" })).status).toBe(
+    409,
+  );
+  await api(route + "/restore", "POST", {});
+  expect((await api(route, "DELETE", first)).status).toBe(409);
+  const current = await archive();
+  expect((await api(route, "DELETE", first)).status).toBe(409);
+  const [a, b, ...writes] = await Promise.all([
+    api(route, "DELETE", current),
+    api(route, "DELETE", current),
+    ...Array.from({ length: 5 }, (_, i) => keyed(path, "new" + i, data)),
+  ]);
+  expect([a!.status, b!.status].sort()).toEqual([204, 404]);
+  expect(writes.every((w) => w.status === 404)).toBe(true);
+  for (const table of ["schema_versions", "submissions"])
+    expect(
+      (
+        await pool.query(
+          "select 1 from open_forms." + table + " where form_id=$1",
+          [id],
+        )
+      ).rowCount,
+    ).toBe(0);
+  expect((await keyed(path, "key", data)).status).toBe(404);
+});
+
 test("pause, archive and restore preserve entries and enforce ownership", async () => {
   now += 60000;
   const { path, id } = await newEndpoint();
@@ -1129,5 +1239,165 @@ test("self-hosted email only and HTTPS proxy Google settings", async () => {
         ).status,
       ).toBe(404);
     }
+  }
+});
+test("password deletion is bound to a live session and serializes with ingestion", async () => {
+  now += 60000;
+  const person = {
+    name: "Delete Test",
+    email: crypto.randomUUID() + "@example.com",
+    password: crypto.randomUUID(),
+  };
+  const cookie = await register(person);
+  try {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 120000);
+    const second = await cookieFor(await auth("sign-in/email", person)).finally(
+      () => vi.useRealTimers(),
+    );
+    const verify = (password: string) =>
+      manage(cookie, "/reauthenticate", "POST", { password });
+    expect((await verify("wrong")).status).toBe(403);
+    expect((await erase(cookie)).status).toBe(403);
+    const make = async () =>
+      (await api("", "POST", { name, fields: [email] }, cookie)).json();
+    const f = await make(),
+      archived = await make();
+    const path = "/v1/f/" + f.publicId;
+    const data = { email: "sample@example.com" };
+    await keyed("/v1/f/" + archived.publicId, "previous", data);
+    await api("/" + archived.id + "/archive", "POST", {}, cookie);
+    expect(
+      await (await manage(cookie, "/deletion-summary")).json(),
+    ).toMatchObject({
+      forms: 2,
+      submissions: 1,
+      password: true,
+      google: false,
+    });
+    expect(await (await manage(cookie, "/export")).json()).toMatchObject([
+      { formId: archived.id },
+    ]);
+    const proof = grantCookie(await verify(person.password));
+    expect((await erase(second + "; " + proof)).status).toBe(403);
+    expect(
+      (
+        await manage(cookie + "; " + proof, "", "DELETE", {
+          confirmation: "delete",
+        })
+      ).status,
+    ).toBe(400);
+    const uid = (
+      await pool.query("select id from open_forms.users where email=$1", [
+        person.email,
+      ])
+    ).rows[0].id;
+    await pool.query(
+      "update open_forms.deletion_checks set expires_at=now() where session_id in(select id from open_forms.sessions where user_id=$1)",
+      [uid],
+    );
+    expect((await erase(cookie + "; " + proof)).status).toBe(403);
+    const cancelled = grantCookie(await verify(person.password));
+    expect((await manage(cookie, "/reauthenticate", "DELETE")).status).toBe(
+      204,
+    );
+    expect((await erase(cookie + "; " + cancelled)).status).toBe(403);
+    const receipt = grantCookie(await verify(person.password));
+    const valid = cookie + "; " + receipt;
+    const sid = (
+      await pool.query(
+        "select session_id from open_forms.deletion_checks d join open_forms.sessions s on d.session_id=s.id where s.user_id=$1",
+        [uid],
+      )
+    ).rows[0].session_id;
+    await expect(
+      db.transaction(async (tx) => {
+        expect(await removeAccount(tx, uid, sid, receipt.split("=")[1]!)).toBe(
+          true,
+        );
+        throw Error("rollback test");
+      }),
+    ).rejects.toThrow("rollback test");
+    expect(
+      await (await manage(valid, "/deletion-summary")).json(),
+    ).toMatchObject({
+      forms: 2,
+      submissions: 1,
+      verifiedUntil: expect.any(String),
+    });
+
+    const lock = await pool.connect();
+    try {
+      await lock.query("begin");
+      await lock.query(
+        "select id from open_forms.forms where id=$1 for update",
+        [f.id],
+      );
+      const write = keyed(path, "concurrent", data);
+      const blocked = async () =>
+        Number(
+          (
+            await pool.query(
+              "select count(*) from pg_stat_activity where datname=current_database() and wait_event_type='Lock' and query like '%forms%'",
+            )
+          ).rows[0].count,
+        );
+      await vi.waitFor(
+        async () => expect(await blocked()).toBeGreaterThanOrEqual(1),
+        { timeout: 3000 },
+      );
+      const deletion = erase(valid);
+      await vi.waitFor(
+        async () => expect(await blocked()).toBeGreaterThanOrEqual(2),
+        { timeout: 3000 },
+      );
+      await lock.query("commit");
+      expect((await write).status).toBe(201);
+      const deleted = await deletion;
+      expect(deleted.status).toBe(204);
+      expect(
+        deleted.headers
+          .getSetCookie()
+          .some((v) => v.includes("session_token=") && /max-age=0/i.test(v)),
+      ).toBe(true);
+    } finally {
+      await lock.query("rollback");
+      lock.release();
+    }
+    expect((await keyed(path, "concurrent", data)).status).toBe(404);
+    expect((await erase(valid)).status).toBe(401);
+    expect((await api("", "GET", undefined, second)).status).toBe(401);
+    expect(
+      (await pool.query("select 1 from open_forms.forms where id=$1", [id]))
+        .rowCount,
+    ).toBe(1);
+    for (const table of ["sessions", "accounts", "forms", "verifications"]) {
+      const key =
+        table === "forms"
+          ? "owner_id"
+          : table === "verifications"
+            ? "value"
+            : "user_id";
+      expect(
+        (
+          await pool.query(
+            "select 1 from open_forms." + table + " where " + key + "=$1",
+            [uid],
+          )
+        ).rowCount,
+      ).toBe(0);
+    }
+    expect(
+      (
+        await pool.query(
+          "select 1 from open_forms.submissions where form_id in ($1,$2)",
+          [f.id, archived.id],
+        )
+      ).rowCount,
+    ).toBe(0);
+  } finally {
+    await pool.query("delete from open_forms.users where email=$1", [
+      person.email,
+    ]);
   }
 });

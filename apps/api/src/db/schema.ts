@@ -105,7 +105,9 @@ export const forms = schema.table(
   "forms",
   {
     id: uuid().defaultRandom().primaryKey(),
-    ownerId: text("owner_id").references(() => user.id),
+    ownerId: text("owner_id").references(() => user.id, {
+      onDelete: "cascade",
+    }),
     status: formStatus().notNull().default("active"),
     updatedAt: updated(),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
@@ -150,3 +152,13 @@ export const submissions = schema.table(
     index("inbox_idx").on(t.formId, t.createdAt.desc(), t.id.desc()),
   ],
 );
+
+export const deletionChecks = schema.table("deletion_checks", {
+  sessionId: text("session_id")
+    .primaryKey()
+    .references(() => session.id, { onDelete: "cascade" }),
+  digest: text().notNull(),
+  verifier: text(),
+  nonce: text(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});

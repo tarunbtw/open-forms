@@ -67,6 +67,15 @@ Open a form and use **Form actions** beside its title. Only the owner can send `
 
 Pause and resume are repeatable. Invalid transitions and stale rotations return 409. The old URL returns 404 immediately after rotation, including for previously accepted keys. The new URL retains the form’s idempotency history. Submissions hold a shared row lock through commit. Lifecycle operations lock the same form for update so a transition waits for in-flight writes and subsequent submissions use the new state.
 
+## Permanent deletion
+
+Run `npm run db:migrate` before starting the updated API. The migration adds session-bound deletion checks and cascades account deletion through owned forms, schema versions and submissions.
+
+- In **Archived**, open the form and choose **Delete form**. The owner must confirm the exact name. The API checks the archive timestamp under a row lock, so a restored or re-archived form needs fresh confirmation.
+- **Account → Delete account** shows all forms and submissions. Download the JSON export before continuing. For a complete final snapshot, pause active forms first and wait for the download to finish.
+- Verify with your password or the linked Google identity. Google uses the existing callback URI with a separate state, PKCE, nonce and verified subject check. It cannot create or link an account during this flow. A Google-only installation needs its Google credentials enabled or working email recovery.
+- Type `DELETE` and confirm within five minutes. An authorization works once in its original session. Deletion revokes every session, removes linked identities and active recovery records and invalidates the endpoints. It leaves the external Google account untouched. Existing downloads and database backups follow their own retention policies.
+
 ## Submission limits and retries
 
 - The API accepts up to 20 attempts per IP and form, 60 per IP across forms, and 120 per form across IPs in a rolling 60-second window. An admitted attempt counts even if validation fails or a key is replayed. A blocked POST returns 429 with `Retry-After` in seconds. Wait at least that long before retrying.

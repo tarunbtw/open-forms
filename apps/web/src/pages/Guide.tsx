@@ -258,6 +258,14 @@ const response = await send();`}
                 </dd>
               </div>
               <div>
+                <dt>Delete</dt>
+                <dd>
+                  Open an archived form and choose <strong>Delete form</strong>.
+                  Export any replies you need, then type the exact form name.
+                  This permanently deletes the form and its replies.
+                </dd>
+              </div>
+              <div>
                 <dt>Regenerate</dt>
                 <dd>
                   Replace the public URL immediately. Update every integration.
@@ -285,6 +293,14 @@ const response = await send();`}
               a reset link. It expires after 15 minutes. Choose a password with
               at least 12 characters. Resetting your password signs you out on
               all devices.
+            </p>
+            <p>
+              To delete your account, open{" "}
+              <strong>Account → Delete account</strong>. Download all
+              submissions, including archived replies, before you continue.
+              Verify with your password or linked Google account, then type{" "}
+              <code>DELETE</code> within five minutes. This removes every form
+              and ends all sessions. Your Google account is unaffected.
             </p>
           </section>
           <section id="local">

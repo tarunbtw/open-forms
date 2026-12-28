@@ -1,5 +1,14 @@
+import { getCookie, setCookie, deleteCookie } from "hono/cookie";
+import {
+  beginGoogleCheck,
+  finishGoogleCheck,
+  grantDeletion,
+  removeAccount,
+  removeForm,
+  deletionSummary,
+} from "./modules/deletion";
 import { eq, and } from "drizzle-orm";
-import { account } from "./db/schema";
+import { account, deletionChecks } from "./db/schema";
 import { googleOptions } from "./google";
 import { isIP } from "node:net";
 import { HTTPException } from "hono/http-exception";
@@ -37,7 +46,7 @@ export function createApp(
 ) {
   const app = new Hono<{
     Bindings: HttpBindings;
-    Variables: { userId: string; address: string };
+    Variables: { userId: string; address: string; sid: string };
   }>();
   const dashboardOrigins = [origin];
   const dashboard = new URL(origin);
@@ -107,7 +116,7 @@ export function createApp(
       origin: dashboardOrigins,
       allowHeaders: ["Content-Type", "X-Workspace-User"],
       credentials: true,
-      allowMethods: ["GET", "POST", "PATCH"],
+      allowMethods: ["GET", "POST", "PATCH", "DELETE"],
     }),
   );
   app.use("/api/*", async (c, next) => {
@@ -129,6 +138,38 @@ export function createApp(
       appOrigin: origin,
     }),
   );
+  const receipt = "open-forms.delete";
+  const cookieOptions = {
+    httpOnly: true,
+    secure: hosted,
+    path: "/api/account",
+    sameSite: "Strict" as const,
+  };
+  const redirectURI = baseURL + "/api/auth/callback/google";
+  const checks = submissionLimiter({
+    perAddress: 20,
+    perForm: 10,
+    perAddressAndForm: 5,
+  });
+  app.get("/api/auth/callback/google", async (c, next) => {
+    const state = c.req.query("state");
+    if (!google || !state?.startsWith("delete.")) return next();
+    const failure = origin + "/dashboard?deletion=failed";
+    const current = await auth.api.getSession({ headers: c.req.raw.headers });
+    if (!current) return c.redirect(origin + "/login");
+    const token = await finishGoogleCheck(
+      db,
+      google,
+      redirectURI,
+      current.user.id,
+      current.session.id,
+      state,
+      c.req.query("error") ? undefined : c.req.query("code"),
+    ).catch(() => null);
+    if (!token) return c.redirect(failure);
+    setCookie(c, receipt, token, { ...cookieOptions, maxAge: 300 });
+    return c.redirect(origin + "/dashboard?deletion=confirm");
+  });
   app.on(["GET", "POST"], "/api/auth/*", async (c) => {
     const link = c.req.path === "/api/auth/link-social";
     const social = link || c.req.path === "/api/auth/sign-in/social";
@@ -262,7 +303,117 @@ export function createApp(
     if (expected && expected !== session.user.id)
       return c.json({ error: "Account changed" }, 401);
     c.set("userId", session.user.id);
+    c.set("sid", session.session.id);
     await next();
+  });
+  app.delete("/api/forms/:id", async (c) => {
+    const id = c.req.param("id");
+    const body = z
+      .object({ name: z.string(), archivedAt: z.string().datetime() })
+      .strict()
+      .safeParse(await c.req.json().catch(() => null));
+    if (!uuid.safeParse(id).success || !body.success)
+      return c.json({ error: "Confirm the archived form name." }, 400);
+    const result = await removeForm(
+      db,
+      c.get("userId"),
+      id,
+      body.data.name,
+      body.data.archivedAt,
+    );
+    if (result === "missing") return c.json({ error: "Form not found." }, 404);
+    if (result === "changed")
+      return c.json(
+        { error: "Check the name and archive status, then reload." },
+        409,
+      );
+    return c.body(null, 204);
+  });
+  app.get("/api/account/deletion-summary", async (c) =>
+    c.json(
+      await deletionSummary(
+        db,
+        c.get("userId"),
+        c.get("sid"),
+        getCookie(c, receipt) ?? "",
+        !!google,
+      ),
+    ),
+  );
+  app.get("/api/account/export", (c) =>
+    exportEntries(
+      db,
+      c.get("userId"),
+      null,
+      { format: "json" },
+      c.req.raw.signal,
+      true,
+    ),
+  );
+  app.delete("/api/account/reauthenticate", async (c) => {
+    await db
+      .delete(deletionChecks)
+      .where(eq(deletionChecks.sessionId, c.get("sid")));
+    deleteCookie(c, receipt, cookieOptions);
+    return c.body(null, 204);
+  });
+  app.use("/api/account/*", async (c, next) => {
+    if (c.req.method !== "POST") return next();
+
+    const retry = checks(c.get("address"), c.get("userId"));
+    if (retry) {
+      c.header("Retry-After", String(retry));
+      return c.json(
+        { error: "Too many attempts. Try again in a minute." },
+        429,
+      );
+    }
+    await next();
+  });
+  app.post("/api/account/reauthenticate", async (c) => {
+    const password = (await c.req.json().catch(() => null))?.password;
+    if (typeof password !== "string" || !password || password.length > 128)
+      return c.json({ error: "Enter your password." }, 400);
+    const valid = await auth.api
+      .verifyPassword({ headers: c.req.raw.headers, body: { password } })
+      .catch(() => null);
+    if (!valid?.status) return c.json({ error: "Incorrect password." }, 403);
+    const token = await grantDeletion(db, c.get("sid"));
+    setCookie(c, receipt, token, { ...cookieOptions, maxAge: 300 });
+    return c.body(null, 204);
+  });
+  app.post("/api/account/reauthenticate/google", async (c) => {
+    if (!google || c.req.header("origin") !== origin)
+      return c.json({ error: "Google is unavailable at this address." }, 403);
+    const url = await beginGoogleCheck(
+      db,
+      google,
+      redirectURI,
+      c.get("userId"),
+      c.get("sid"),
+    );
+    return url
+      ? c.json({ url })
+      : c.json({ error: "No linked Google account." }, 403);
+  });
+  app.delete("/api/account", async (c) => {
+    const confirmation = (await c.req.json().catch(() => null))?.confirmation;
+    if (confirmation !== "DELETE")
+      return c.json({ error: "Type DELETE to confirm." }, 400);
+    const token = getCookie(c, receipt);
+    if (
+      !token ||
+      !(await removeAccount(db, c.get("userId"), c.get("sid"), token))
+    )
+      return c.json({ error: "Verify your identity again." }, 403);
+    const out = await auth.api.signOut({
+      headers: c.req.raw.headers,
+      returnHeaders: true,
+    });
+    for (const cookie of out.headers.getSetCookie())
+      c.header("Set-Cookie", cookie, { append: true });
+    deleteCookie(c, receipt, cookieOptions);
+    return c.body(null, 204);
   });
   app.route("/v1/f", ingestion(db));
   app.get("/api/dashboard", async (c) =>

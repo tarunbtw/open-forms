@@ -36,6 +36,13 @@
       "when": 1798453055758,
       "tag": "0004_google_link",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798453881513,
+      "tag": "0005_deletion_checks",
+      "breakpoints": true
     }
   ]
 }

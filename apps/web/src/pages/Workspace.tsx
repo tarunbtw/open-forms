@@ -1,3 +1,4 @@
+import { DeleteAccount } from "./Deletion";
 import { GoogleButton } from "./GoogleButton";
 import { CopyButton } from "./Examples";
 import { API_BASE_URL } from "../lib/config";
@@ -83,6 +84,9 @@ function Dashboard({
   user: { id: string; email: string; name: string; emailVerified: boolean };
 }) {
   const client = useQueryClient();
+  const [deleting, setDeleting] = useState(() =>
+    new URLSearchParams(location.search).has("deletion"),
+  );
   const [account, showAccount] = useState(() =>
     new URLSearchParams(window.location.search).has("google"),
   );
@@ -297,7 +301,18 @@ function Dashboard({
             <ThemeButton />
           </div>
         </header>
-        {account && (
+        {deleting && (
+          <DeleteAccount
+            userId={user.id}
+            email={user.email}
+            close={() => {
+              setDeleting(false);
+              if (new URLSearchParams(location.search).has("deletion"))
+                void navigate({ to: "/dashboard", replace: true });
+            }}
+          />
+        )}
+        {account && !deleting && (
           <Modal
             title="Account"
             close={() => {
@@ -324,6 +339,16 @@ function Dashboard({
               <GoogleButton user={user} disabled={busy} />
               <button className="btn" onClick={logout} disabled={busy}>
                 {busy ? "Signing out…" : "Sign out"}
+              </button>
+              <button
+                className="textlink delete-entry"
+                disabled={busy}
+                onClick={() => {
+                  showAccount(false);
+                  setDeleting(true);
+                }}
+              >
+                Delete account
               </button>
             </div>
           </Modal>
@@ -364,6 +389,7 @@ function Dashboard({
               ) : (
                 <div className="actions">
                   <FormActions
+                    userId={user.id}
                     key={selected.id + selected.status}
                     form={selected}
                     busy={lifecycle.isPending || mutation.isPending}

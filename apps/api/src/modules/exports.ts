@@ -20,7 +20,11 @@ export async function exportEntries(
   form: string | null,
   raw: unknown,
   signal: AbortSignal,
+  includeArchived = false,
 ) {
+  const scope = includeArchived
+    ? "f.owner_id=$1 and $2::uuid is null"
+    : ownerFilter;
   const parsed = exportQuery.safeParse(raw);
   if (
     !parsed.success ||
@@ -55,14 +59,14 @@ export async function exportEntries(
           await client.query<{ name: string }>(
             `select distinct field->>'name' as name from open_forms.forms f
      join open_forms.schema_versions v on v.form_id=f.id cross join lateral jsonb_array_elements(v.fields) field
-     where ${ownerFilter} order by name`,
+     where ${scope} order by name`,
             [owner, form],
           )
         ).rows.map((x) => x.name);
     await client.query(
       `declare entries no scroll cursor for
      select s.id,s.form_id,s.version,s.payload,s.created_at,s.read_at,f.name from open_forms.submissions s
-     join open_forms.forms f on f.id=s.form_id where ${ownerFilter} and ${entryFilter}
+     join open_forms.forms f on f.id=s.form_id where ${scope} and ${entryFilter}
      order by s.created_at desc nulls last,s.id desc nulls last`,
       [owner, form, q, unread],
     );
