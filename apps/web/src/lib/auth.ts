@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { createAuthClient } from "better-auth/react";
 
 export const authClient = createAuthClient({
@@ -8,3 +9,22 @@ export const authClient = createAuthClient({
 });
 
 export const { useSession, signIn, signUp, signOut } = authClient;
+
+export function useAccountSession() {
+  const session = useSession();
+  const check = !!session.data && !session.data.user.emailVerified;
+  const config = useQuery({
+    queryKey: ["auth-settings"],
+    enabled: check,
+    queryFn: async () => {
+      const response = await fetch("/api/auth/config");
+      if (!response.ok) throw Error("Unable to load sign-in settings");
+      return (await response.json()) as { requireEmailVerification: boolean };
+    },
+  });
+  return {
+    ...session,
+    isPending: session.isPending || (check && config.isPending),
+    needsVerification: check && config.data?.requireEmailVerification !== false,
+  };
+}

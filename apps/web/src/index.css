@@ -622,3 +622,9 @@ dialog {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.account p {
+  overflow-wrap: anywhere;
+}
+.account [role="alert"] {
+  color: var(--accent);
+}

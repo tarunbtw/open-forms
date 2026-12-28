@@ -17,6 +17,7 @@ import {
 import { submissionLimiter } from "./ingestion/limits";
 import { ingestion } from "./modules/ingestion";
 
+import { smtp } from "./mail";
 import { createAuth } from "./auth";
 import type { HttpBindings } from "@hono/node-server";
 const uuid = z.string().uuid();
@@ -27,6 +28,7 @@ export function createApp(
   port: number,
   baseURL = "http://127.0.0.1:" + port,
   limit = submissionLimiter(),
+  mail = smtp(),
 ) {
   const app = new Hono<{
     Bindings: HttpBindings;
@@ -39,7 +41,8 @@ export function createApp(
       dashboard.hostname === "localhost" ? "127.0.0.1" : "localhost";
     dashboardOrigins.push(dashboard.origin);
   }
-  const auth = createAuth(db, dashboardOrigins, baseURL);
+  const auth = createAuth(db, dashboardOrigins, baseURL, mail);
+  const cooldowns = new Map<string, number>();
   app.onError((error, c) => {
     if (error instanceof HTTPException)
       return c.json({ error: error.message }, error.status);
@@ -103,17 +106,62 @@ export function createApp(
     c.header("Cache-Control", "no-store");
     await next();
   });
-  app.on(["GET", "POST"], "/api/auth/*", (c) => {
+  app.get("/api/auth/config", (c) =>
+    c.json({ requireEmailVerification: mail.required }),
+  );
+  app.on(["GET", "POST"], "/api/auth/*", async (c) => {
     const allowed =
       c.req.method === "GET"
-        ? ["/api/auth/get-session"]
+        ? ["/api/auth/get-session", "/api/auth/verify-email"]
         : [
             "/api/auth/sign-up/email",
             "/api/auth/sign-in/email",
             "/api/auth/sign-out",
+            "/api/auth/send-verification-email",
+            "/api/auth/request-password-reset",
+            "/api/auth/reset-password",
           ];
     if (!allowed.includes(c.req.path)) return c.notFound();
     const req = c.req.raw;
+    const signup = c.req.path === "/api/auth/sign-up/email";
+    const recovery = c.req.path === "/api/auth/request-password-reset";
+    if (
+      signup ||
+      recovery ||
+      c.req.path === "/api/auth/send-verification-email"
+    ) {
+      if (
+        !/^application\/json(?:;|$)/i.test(
+          req.headers.get("content-type") ?? "",
+        )
+      )
+        return c.json({ error: "Expected JSON" }, 415);
+      const body = await req
+        .clone()
+        .json()
+        .catch(() => null);
+      if (typeof body?.email === "string" && body.email.length <= 320) {
+        const now = Date.now();
+        for (const [key, until] of cooldowns) {
+          if (until > now) break;
+          cooldowns.delete(key);
+        }
+        const key =
+          (recovery ? "reset:" : "verify:") + body.email.trim().toLowerCase();
+        const until = cooldowns.get(key);
+        if (!signup && until) {
+          c.header("Retry-After", String(Math.ceil((until - now) / 1000)));
+          return c.json(
+            {
+              code: "EMAIL_COOLDOWN",
+              message: "Please wait before requesting another email.",
+            },
+            429,
+          );
+        }
+        if (!until && cooldowns.size < 10000) cooldowns.set(key, now + 60000);
+      }
+    }
     req.headers.set(
       "x-open-forms-ip",
       c.env.incoming.socket.remoteAddress ?? "127.0.0.1",
@@ -128,6 +176,11 @@ export function createApp(
     for (const cookie of headers.getSetCookie())
       c.header("Set-Cookie", cookie, { append: true });
     if (!session) return c.json({ error: "Sign in required" }, 401);
+    if (mail.required && !session.user.emailVerified)
+      return c.json(
+        { error: "Verify your email", code: "EMAIL_NOT_VERIFIED" },
+        403,
+      );
     const expected = c.req.header("x-workspace-user");
     if (expected && expected !== session.user.id)
       return c.json({ error: "Account changed" }, 401);

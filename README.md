@@ -9,15 +9,19 @@ Use Node.js 22.12+ and npm. Start with a fresh PostgreSQL database or a Neon dev
 1. Run `npm ci` at the repository root.
 2. Copy `apps/api/.env.example` to `apps/api/.env` and set `DATABASE_URL`. Generate a unique `BETTER_AUTH_SECRET` with `openssl rand -hex 32` and store it in that file. For Neon use the direct connection string including its SSL parameters.
 3. Copy `apps/web/.env.example` to `apps/web/.env`. The default API is `http://127.0.0.1:3000`.
-4. Run `npm run db:migrate` and then `npm run dev`.
-5. [Create an account](http://127.0.0.1:5173/signup) with a password of at least 12 characters. Create a form, choose a template and save it. Use the generated cURL example or the Test form tab. Use **New submissions available** to refresh the inbox without losing your place while reading.
+4. Install [Mailpit](https://mailpit.axllent.org/docs/install/) on your PATH or place its binary at `.local/mailpit`. Run `npm run mailpit` in a separate terminal.
+5. Run `npm run db:migrate` and then `npm run dev`.
+6. [Create an account](http://127.0.0.1:5173/signup) with a password of at least 12 characters. Open [Mailpit](http://127.0.0.1:8025), follow the link, then choose **Verify email**. Create a form, choose a template and save it. Use the generated cURL example or the Test form tab. Use **New submissions available** to refresh the inbox without losing your place while reading.
 
 An optional Git-ignored `apps/api/.env.local` overrides the database URL for local development. If it also defines `LOCAL_PG_CTL` and `LOCAL_PG_DATA`, the dev scripts start the existing local PostgreSQL cluster when needed. It stays running after the web and API processes exit. No database is created automatically. To switch databases, move the override aside, run migrations against the target, then restart the app. Records stay in their original database.
 
 ## Accounts
 
 - Use the same hostname throughout a session. Vite proxies `/api` to the Node server. The API checks a database session on each dashboard request. Sign out from Account to revoke that session.
-- Sign-up is open. Email addresses are unverified. Do not use an email address alone to prove ownership.
+- Verification is required by default, including for accounts created before verification was added. Sign in and request an email to verify an existing account. Its forms and submissions are preserved. Verification links expire after one hour.
+- Use **Forgot password?** on the sign-in page. A reset link works once for 15 minutes. Changing the password revokes all sessions and sends a notification. Resend and recovery requests have a 60-second cooldown per email address and separate IP limits.
+- Local SMTP defaults to Mailpit on `127.0.0.1:1025`. Its web inbox shows all local test links. Keep both ports on loopback and use test accounts only. Restarting this in-memory inbox removes old messages.
+- For external delivery, configure SMTP and a permitted sender in `apps/api/.env`. Use STARTTLS on 587 or implicit TLS on 465. Links open the configured `APP_URL`. Check the API logs if delivery fails. A private installation can explicitly set `REQUIRE_EMAIL_VERIFICATION=false` to skip verification. Password recovery still requires SMTP.
 - Forms created before accounts were added keep their public endpoints and submissions. They stay outside all dashboards until the database operator runs `npm run forms:assign -- <public-form-id> <user-id>` from the repository root. Use the `frm_...` part of the endpoint and the ID shown under Account. The command only accepts an unassigned form.
 - To handle browser requests outside Vite, route `/api` to the API on the frontend origin. The server currently supports local development only.
 
@@ -62,6 +66,7 @@ Pause and resume are repeatable. Invalid transitions and stale rotations return 
 
 - `npm test` runs unit tests.
 - `npm run test:db` exercises the API against the configured development database after migration. It starts an HTTP server, tests two accounts and their forms, then removes the test data.
+- `MAILPIT_TEST=1 npm run test:db` sends the test emails through local Mailpit, reads the captured links and removes the generated messages. The default suite captures mail in memory. Neither test mode uses external SMTP credentials.
 - `LARGE_INBOX=1 npm run test:db` also checks pagination and concurrent exports with 100,000 generated entries. Use a disposable development database on `127.0.0.1`.
 - `npm run build` type-checks the workspaces and builds the frontend. The server runs TypeScript through tsx.
 

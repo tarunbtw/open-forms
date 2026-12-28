@@ -39,7 +39,7 @@ import { Builder } from "./FormBuilder";
 import { Tester, Endpoint } from "./Endpoint";
 import "./workspace.css";
 import { Status, FormActions } from "./FormActions";
-import { signOut, useSession } from "../lib/auth";
+import { signOut, useAccountSession } from "../lib/auth";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Modal } from "./Modal";
@@ -53,7 +53,7 @@ function format(time: number) {
 }
 const tabs = ["Inbox", "Schema", "Endpoint", "Test form"];
 export function Workspace() {
-  const session = useSession();
+  const session = useAccountSession();
   if (session.isPending)
     return (
       <main className="center">
@@ -72,6 +72,7 @@ export function Workspace() {
       </main>
     );
   if (!session.data) return <Navigate to="/login" replace />;
+  if (session.needsVerification) return <Navigate to="/verify-email" replace />;
   return <Dashboard key={session.data.user.id} user={session.data.user} />;
 }
 function Dashboard({

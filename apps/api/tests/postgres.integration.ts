@@ -1,15 +1,17 @@
+import { smtp, type MailOptions } from "../src/mail";
 import { submissionLimiter } from "../src/ingestion/limits";
-import { beforeAll, afterAll, expect, test } from "vitest";
+import { vi, beforeAll, afterAll, expect, test } from "vitest";
 import { inArray } from "drizzle-orm";
 import { createApp } from "../src/app";
 import { connect } from "../src/db/client";
-import { forms, user } from "../src/db/schema";
+import { forms, user, verification } from "../src/db/schema";
 import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { getRequestListener } from "@hono/node-server";
 import { parseEnv } from "node:util";
 
+const useMailpit = process.env.MAILPIT_TEST === "1";
 const configured = process.env.DATABASE_URL;
 for (const file of [".env", ".env.local"]) {
   if (existsSync(file))
@@ -28,6 +30,107 @@ const accounts = ["alice", "bob"].map((name) => ({
   email: crypto.randomUUID() + "@example.com",
   password: crypto.randomUUID(),
 }));
+const captured: Parameters<MailOptions["send"]>[0][] = [];
+const mail = useMailpit
+  ? smtp({})
+  : {
+      required: true,
+      send: async (message: Parameters<MailOptions["send"]>[0]) => {
+        captured.push(message);
+      },
+    };
+const mailpit = "http://127.0.0.1:8025/api/v1";
+const disposable = new Set<string>();
+async function messageFor(email: string, subject: string) {
+  let text = "";
+  await vi.waitFor(
+    async () => {
+      if (!useMailpit) {
+        const index = captured.findIndex(
+          (m) => m.to === email && m.subject === subject,
+        );
+        if (index >= 0) text = captured.splice(index, 1)[0]!.text;
+      } else {
+        const response = await fetch(
+          mailpit + "/search?query=" + encodeURIComponent("to:" + email),
+        );
+        const { messages } = (await response.json()) as {
+          messages: {
+            ID: string;
+            Subject: string;
+            To: { Address: string }[];
+          }[];
+        };
+        const match = messages.find(
+          (m) =>
+            !disposable.has(m.ID) &&
+            m.Subject === subject &&
+            m.To.some((t) => t.Address === email),
+        );
+        if (match) {
+          disposable.add(match.ID);
+          const mail = (await (
+            await fetch(mailpit + "/message/" + match.ID)
+          ).json()) as { Text: string; HTML: string };
+          if (!mail.HTML.includes(subject)) throw Error("Missing HTML body");
+          text = mail.Text;
+        }
+      }
+      if (!text) throw Error("Email not received");
+    },
+    { timeout: 5000 },
+  );
+  return text;
+}
+async function tokenFor(email: string, verify: boolean) {
+  const text = await messageFor(
+    email,
+    verify ? "Verify your email" : "Reset your password",
+  );
+  const link = text
+    .split(/\s+/)
+    .find((line) =>
+      line.startsWith(
+        origin + (verify ? "/verify-email#" : "/reset-password#"),
+      ),
+    );
+  if (!link) throw Error("Missing action link");
+  const token = new URLSearchParams(new URL(link).hash.slice(1)).get("token");
+  if (!token) throw Error("Missing token");
+  return token;
+}
+async function register(account: (typeof accounts)[number]) {
+  const signup = await auth("sign-up/email", account);
+  expect(signup.status).toBe(200);
+  expect(signup.headers.has("set-cookie")).toBe(false);
+  let token = await tokenFor(account.email, true);
+  if (account === accounts[1]) {
+    const email = account.email;
+    const resend = await auth("send-verification-email", { email });
+    expect(resend.status).toBe(429);
+    expect(Number(resend.headers.get("Retry-After"))).toBeGreaterThan(0);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(Date.now() + 3601000);
+      const expired = await request(
+        "/api/auth/verify-email?token=" + encodeURIComponent(token),
+        { headers },
+      );
+      expect(expired.status).toBe(401);
+      expect((await auth("send-verification-email", { email })).status).toBe(
+        200,
+      );
+      token = await tokenFor(email, true);
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+  const verify = await request(
+    "/api/auth/verify-email?token=" + encodeURIComponent(token),
+    { headers },
+  );
+  return cookieFor(verify);
+}
 let bob = "";
 function auth(path: string, data: unknown, cookie = "") {
   return request("/api/auth/" + path, {
@@ -80,11 +183,12 @@ beforeAll(async () => {
         address.port,
         undefined,
         submissionLimiter({}, () => now),
+        mail,
       ).fetch,
     ),
   );
-  headers.cookie = await cookieFor(await auth("sign-up/email", accounts[0]));
-  bob = await cookieFor(await auth("sign-up/email", accounts[1]));
+  headers.cookie = await register(accounts[0]!);
+  bob = await register(accounts[1]!);
   const response = await api("", "POST", { name, fields: [email] });
   expect(response.status).toBe(201);
   const form = (await response.json()) as { id: string; publicId: string };
@@ -107,10 +211,26 @@ afterAll(async () => {
             tx.select({ id: user.id }).from(user).where(testUsers),
           ),
         );
+      await tx
+        .delete(verification)
+        .where(
+          inArray(
+            verification.value,
+            tx.select({ id: user.id }).from(user).where(testUsers),
+          ),
+        );
       await tx.delete(user).where(testUsers);
     });
   } finally {
     await pool.end();
+    if (disposable.size) {
+      const response = await fetch(mailpit + "/messages", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ IDs: [...disposable] }),
+      });
+      if (!response.ok) throw Error("Mailpit test cleanup failed");
+    }
   }
 });
 test("management requires a session and rejects untrusted origins", async () => {
@@ -684,6 +804,28 @@ test.skipIf(process.env.LARGE_INBOX !== "1")(
   },
   120000,
 );
+test("verification gates existing sessions, enforces cooldowns and rejects invalid links", async () => {
+  const email = accounts[0]!.email;
+  const invalid = await request("/api/auth/verify-email?token=invalid", {
+    headers,
+  });
+  expect(invalid.status).toBe(401);
+  await pool.query(
+    "update open_forms.users set email_verified=false where email=$1",
+    [email],
+  );
+  try {
+    expect((await api("")).status).toBe(403);
+    expect(
+      (await api("/" + id + "/submissions/export?format=json")).status,
+    ).toBe(403);
+  } finally {
+    await pool.query(
+      "update open_forms.users set email_verified=true where email=$1",
+      [email],
+    );
+  }
+});
 test("logout revokes both sessions and each user can sign in again", async () => {
   for (const [i, cookie] of [headers.cookie, bob].entries()) {
     expect((await auth("sign-out", {}, cookie)).ok).toBe(true);
@@ -705,4 +847,61 @@ test("logout revokes both sessions and each user can sign in again", async () =>
     ).toBe(email);
     expect((await api("", "GET", undefined, fresh)).status).toBe(200);
   }
+});
+
+test("password reset hides account existence, consumes one token and revokes sessions", async () => {
+  const email = accounts[0]!.email;
+  const unknown = await auth("request-password-reset", {
+    email: crypto.randomUUID() + "@example.com",
+  });
+  const known = await auth("request-password-reset", { email });
+  expect(known.status).toBe(200);
+  expect(unknown.status).toBe(known.status);
+  expect(await known.json()).toEqual(await unknown.json());
+  expect((await auth("request-password-reset", { email })).status).toBe(429);
+  const token = await tokenFor(email, false);
+  const reset = (token: string, newPassword: string) =>
+    auth("reset-password", { token, newPassword });
+  const password = crypto.randomUUID();
+  expect((await reset("invalid", password)).status).toBe(400);
+  expect((await reset(token, "short")).status).toBe(400);
+  const results = await Promise.all([
+    reset(token, password),
+    reset(token, password),
+  ]);
+  expect(results.map((r) => r.status).sort()).toEqual([200, 400]);
+  expect((await reset(token, password)).status).toBe(400);
+  expect(
+    (
+      await pool.query(
+        "select count(*)::int n from open_forms.sessions s join open_forms.users u on u.id=s.user_id where u.email=$1",
+        [email],
+      )
+    ).rows[0].n,
+  ).toBe(0);
+  const notice = await messageFor(email, "Your password was changed");
+  expect(notice.includes(token)).toBe(false);
+});
+test("expired password links fail without signing anyone out", async () => {
+  const email = accounts[1]!.email;
+  const response = await auth("request-password-reset", { email });
+  expect(response.status).toBe(200);
+  const token = await tokenFor(email, false);
+  const update = await pool.query(
+    "update open_forms.verifications set expires_at=now()-interval '1 minute' where value=(select id from open_forms.users where email=$1) and expires_at between now()+interval '13 minutes' and now()+interval '16 minutes'",
+    [email],
+  );
+  expect(update.rowCount).toBe(1);
+  expect(
+    (await auth("reset-password", { token, newPassword: crypto.randomUUID() }))
+      .status,
+  ).toBe(400);
+  expect(
+    (
+      await pool.query(
+        "select count(*)::int n from open_forms.sessions s join open_forms.users u on u.id=s.user_id where u.email=$1",
+        [email],
+      )
+    ).rows[0].n,
+  ).toBeGreaterThan(0);
 });
