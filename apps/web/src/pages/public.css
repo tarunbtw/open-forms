@@ -310,6 +310,7 @@ input[aria-invalid="true"] {
 }
 .guide-index a {
   display: block;
+  transition-property: color;
   padding: 8px 11px;
   font-size: 14px;
   color: var(--muted);
@@ -515,8 +516,10 @@ input[aria-invalid="true"] {
   .brand:hover img {
     transform: rotate(-6deg) translateY(-1px);
   }
+  .guide-index a:not([aria-current]):hover {
+    color: var(--ink);
+  }
   .languages button:hover,
-  .guide-index a:hover,
   .mail-preview:hover {
     color: var(--ink);
     background: color-mix(in srgb, var(--ink) 5%, transparent);
