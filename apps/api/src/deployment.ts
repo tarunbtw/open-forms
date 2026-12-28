@@ -1,3 +1,4 @@
+import {mailSettings} from "./mail";
 import { timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
 import { checkOrigins } from "./google";
@@ -45,12 +46,7 @@ export function deployment(env: NodeJS.ProcessEnv) {
       throw Error("Set a PostgreSQL DATABASE_URL");
     if ((env.BETTER_AUTH_SECRET?.trim().length ?? 0) < 32)
       throw Error("Set a random BETTER_AUTH_SECRET");
-    if (
-      !env.SMTP_HOST?.trim() ||
-      !env.EMAIL_FROM?.includes("@") ||
-      /\.test>?$/i.test(env.EMAIL_FROM.trim())
-    )
-      throw Error("Configure SMTP_HOST and EMAIL_FROM for production mail");
+    mailSettings(env);
   }
   return {
     hostname,

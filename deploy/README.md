@@ -8,7 +8,7 @@ use one public https origin without a trailing slash. keep previews isolated fro
 4. configure [pages settings](pages.env.example) for production. use `npm run build:web` and output `apps/web/dist`. keep the root `functions` directory. store `PROXY_SECRET` as an encrypted function binding. redeploy after changing settings.
 5. register the public pages origin followed by `/api/auth/callback/google` for google sign-in. verify signup, email delivery, sessions, submissions and exports before opening registration.
 
-the current mail adapter uses smtp. render free blocks ports 25, 465 and 587. public launch is pending the https mail adapter. never use mailpit for public accounts.
+render uses brevo over https by default. configure a verified sender, set the api key in render secrets and keep email verification enabled. [resend](../README.md#mail-providers) is also supported. test verification and recovery with real inboxes before opening registration.
 
 ## checks
 

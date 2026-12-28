@@ -41,7 +41,7 @@ on macos with colima and standalone compose, start colima and use `DOCKER_CONTEX
 
 open [open-forms](http://127.0.0.1:8080/signup) and verify a test account in [mailpit](http://127.0.0.1:8025). the api applies migrations on startup. use `docker compose logs api` to diagnose startup failures. stop with `docker compose down`. the named postgresql volume persists. removing it deletes all accounts, forms and submissions.
 
-this setup binds to loopback. caddy serves the built frontend and proxies requests to node in a shared network namespace. postgresql and smtp have no published ports. mailpit captures all outbound messages, including reset links. use sample data and keep this stack private. for a public installation see [https deployments](#https-deployments).
+this setup binds to loopback. caddy serves the built frontend and proxies requests to node in a shared network namespace. postgresql and smtp have no published ports. by default, mailpit captures all outbound messages, including reset links. use sample data and keep this stack private. for a public installation see [https deployments](#https-deployments).
 
 for optional google sign-in, put both google credentials in the root `.env` for compose and register `http://127.0.0.1:8080/api/auth/callback/google`. run `docker compose up -d` again. the npm setup below uses separate env files and a different callback port.
 
@@ -64,9 +64,21 @@ an optional git-ignored `apps/api/.env.local` overrides the database url for loc
 - verification is required by default, including for accounts created before verification was added. sign in and request an email to verify an existing account. its forms and submissions are preserved. verification links expire after one hour.
 - use **forgot password?** on the sign-in page. a reset link works once for 15 minutes. changing the password revokes all sessions and sends a notification. resend and recovery requests have a 60-second cooldown per email address and separate ip limits.
 - local smtp defaults to mailpit on `127.0.0.1:1025`. its web inbox shows all local test links. keep both ports on loopback and use test accounts only. restarting this in-memory inbox removes old messages.
-- for external delivery, configure smtp and a permitted sender in `apps/api/.env`. use `STARTTLS` on 587 or implicit tls on 465. links open the configured `APP_URL`. check the api logs if delivery fails. a private installation can explicitly set `REQUIRE_EMAIL_VERIFICATION=false` to skip verification. password recovery still requires smtp.
+- a private node installation can set `REQUIRE_EMAIL_VERIFICATION=false`. password recovery still requires delivery.
 - forms created before accounts were added keep their public endpoints and submissions. they stay outside all dashboards until the database operator runs `npm run forms:assign -- <public-form-id> <user-id>` from the repository root. use the `frm_...` part of the endpoint and the id shown under account. the command only accepts an unassigned form.
 - for deployments outside vite, follow the [https proxy setup](#https-deployments).
+
+### mail providers
+
+set these in `apps/api/.env` for node, or the root `.env` for compose. restart the api after changing the settings. compose uses local links and is intended for testing.
+
+| `EMAIL_PROVIDER` | settings |
+|---|---|
+| `smtp` (self-hosted default) | mailpit by default. for remote delivery set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER` and `SMTP_PASS`. use `SMTP_SECURE=false` for starttls on 587 or `true` for implicit tls on 465. |
+| `brevo` (render default) | set `BREVO_API_KEY` and verify the sender in brevo. |
+| `resend` | set `RESEND_API_KEY` and use a sender on a verified domain. |
+
+set `EMAIL_FROM` to a single address or `"open-forms <mail@example.org>"`. links use `APP_URL`. supplying an api key alone leaves local delivery on smtp. keep provider credentials server-side. disable click tracking for authentication links. check provider delivery logs if a message is missing. failed sends count toward the mail budget and are never retried automatically.
 
 ### google sign-in
 
@@ -83,7 +95,7 @@ see [render and cloudflare pages](deploy/README.md) for the hosted setup. the fo
 
 run the dashboard and api behind one https origin. for example, set `APP_URL` and `BETTER_AUTH_URL` to `https://forms.example.org` without a trailing slash. set `VITE_API_URL` to this origin before building the web app. register `https://forms.example.org/api/auth/callback/google` with that installation’s google client. self-hosters supply their own keys or leave google disabled.
 
-serve `apps/web/dist` with an spa fallback. proxy `/api/*` and `/v1/*` to the loopback node process on the same host. preserve the public `Host`, cookies, and query strings. overwrite `X-Real-IP` with the actual client ip and strip untrusted forwarding headers. never expose the backend directly. avoid logging callback query strings. set `NODE_ENV=production`, use a unique better auth secret, and configure smtp for real mail. run migrations before starting with `npm start -w apps/api`.
+serve `apps/web/dist` with an spa fallback. proxy `/api/*` and `/v1/*` to the loopback node process on the same host. preserve the public `Host`, cookies, and query strings. overwrite `X-Real-IP` with the actual client ip and strip untrusted forwarding headers. never expose the backend directly. avoid logging callback query strings. set `NODE_ENV=production`, use a unique better auth secret, and configure a [mail provider](#mail-providers). run migrations before starting with `npm start -w apps/api`.
 
 ### public notices
 

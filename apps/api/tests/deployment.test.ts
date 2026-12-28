@@ -9,6 +9,7 @@ const env = {
   DEPLOYMENT_MODE: "render",
   NODE_ENV: "production",
   DATABASE_URL: "postgres://localhost/forms",
+  BREVO_API_KEY: "test",
   SMTP_HOST: "smtp.example.org",
   EMAIL_FROM: "forms@example.org",
   BETTER_AUTH_SECRET: "a".repeat(64),
@@ -37,7 +38,7 @@ test("only explicit production Render can bind publicly", () => {
     { PROXY_SECRET: env.BETTER_AUTH_SECRET },
     { APP_URL: "https://different.example.org" },
     { DATABASE_URL: "" },
-    { SMTP_HOST: "" },
+    { BREVO_API_KEY: "" },
     { BETTER_AUTH_SECRET: "weak" },
   ])
     expect(() => deployment({ ...env, ...invalid })).toThrow();

@@ -3,7 +3,7 @@ import { removeAccount } from "../src/modules/deletion";
 import { generateKeyPair, exportJWK, SignJWT } from "jose";
 import { createHash } from "node:crypto";
 import { googleOptions } from "../src/google";
-import { smtp, type MailOptions } from "../src/mail";
+import { createMail, type MailOptions } from "../src/mail";
 import { submissionLimiter, counters, quotas } from "../src/ingestion/limits";
 import { vi, beforeAll, afterAll, expect, test } from "vitest";
 import { inArray } from "drizzle-orm";
@@ -38,7 +38,7 @@ const accounts = ["alice", "bob"].map((name) => ({
 }));
 const captured: Parameters<MailOptions["send"]>[0][] = [];
 const mail = useMailpit
-  ? smtp({})
+  ? createMail({})
   : {
       required: true,
       send: async (message: Parameters<MailOptions["send"]>[0]) => {
@@ -1640,3 +1640,92 @@ test("mail attempts and recovery cooldowns persist across app restarts", async (
   expect((await capped.json()).code).toBe("EMAIL_LIMIT");
   expect(sent).toHaveLength(2);
 });
+
+test.each(["brevo", "resend"])(
+  "%s verification, password recovery and change notice over HTTPS",
+  async (provider) => {
+    const site = "https://forms.example.org";
+    const person = {
+      email: crypto.randomUUID() + "@example.com",
+      name: "Mail test",
+      password: crypto.randomUUID(),
+    };
+    accounts.push(person);
+    const hosted = provider === "brevo";
+    const outbox: { subject: string; text: string; html: string }[] = [];
+    const adapter = createMail(
+      {
+        APP_URL: site,
+        NODE_ENV: "production",
+        DEPLOYMENT_MODE: hosted ? "render" : "self-hosted",
+        EMAIL_PROVIDER: provider,
+        EMAIL_FROM: "open-forms <mail@example.org>",
+        BREVO_API_KEY: "fake",
+        RESEND_API_KEY: "fake",
+      },
+      async (_, init) => {
+        const body = JSON.parse(String(init?.body));
+        if ((hosted ? body.to[0].email : body.to[0]) !== person.email)
+          throw Error("Incorrect recipient");
+        outbox.push({
+          subject: body.subject,
+          text: body.textContent ?? body.text,
+          html: body.htmlContent ?? body.html,
+        });
+        return Response.json(hosted ? { messageId: "test" } : { id: "test" });
+      },
+    );
+    const service = createApp(
+      db,
+      site,
+      3000,
+      site,
+      undefined,
+      adapter,
+      null,
+      { forms: 1, submissions: 50, mail: 250 },
+      counters(db, () => Date.now() + now + 86400000),
+    );
+    const call = (route: string, data?: unknown) =>
+      service.request(site + "/api/auth/" + route, {
+        headers: {
+          origin: site,
+          host: "forms.example.org",
+          "content-type": "application/json",
+          "x-real-ip": hosted ? "192.0.2.55" : "192.0.2.56",
+        },
+        ...(data ? { method: "POST", body: JSON.stringify(data) } : {}),
+      });
+    async function action(index: number, path: string) {
+      await vi.waitFor(() => expect(outbox.length).toBe(index + 1));
+      const m = outbox[index]!;
+      const link = m.text
+        .split(/\s+/)
+        .find((v) => v.startsWith(site + "/" + path + "#token="));
+      expect(link).toBeTruthy();
+      expect(m.html).toContain('href="' + link + '"');
+      return new URLSearchParams(new URL(link!).hash.slice(1)).get("token")!;
+    }
+    expect((await call("sign-up/email", person)).status).toBe(200);
+    const token = await action(0, "verify-email");
+    expect(
+      (await call("verify-email?token=" + encodeURIComponent(token))).status,
+    ).toBe(200);
+    expect(
+      (await call("request-password-reset", { email: person.email })).status,
+    ).toBe(200);
+    const reset = await action(1, "reset-password"),
+      password = crypto.randomUUID();
+    expect(
+      (await call("reset-password", { token: reset, newPassword: password }))
+        .status,
+    ).toBe(200);
+    await vi.waitFor(() =>
+      expect(outbox[2]?.subject).toBe("Your password was changed"),
+    );
+    expect(outbox[2]?.text).not.toContain(reset);
+    expect(
+      (await call("sign-in/email", { email: person.email, password })).status,
+    ).toBe(200);
+  },
+);

@@ -45,6 +45,15 @@ services:
     environment:
       DATABASE_URL: postgres://open_forms:${POSTGRES_PASSWORD:?Generate a database password}@db:5432/open_forms
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Generate an auth secret}
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-smtp}
+      EMAIL_FROM: "${EMAIL_FROM:-open-forms <noreply@open-forms.test>}"
+      BREVO_API_KEY: ${BREVO_API_KEY:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      SMTP_HOST: ${SMTP_HOST:-127.0.0.1}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
       MAX_FORMS: ${MAX_FORMS:-0}
       MONTHLY_SUBMISSIONS: ${MONTHLY_SUBMISSIONS:-0}
       DAILY_EMAILS: ${DAILY_EMAILS:-0}

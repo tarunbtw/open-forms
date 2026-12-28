@@ -21,7 +21,7 @@ import { workspaceRoutes } from "./workspace";
 import { counters, quotas, submissionLimiter } from "./ingestion/limits";
 import { ingestion } from "./modules/ingestion";
 
-import { smtp } from "./mail";
+import { createMail } from "./mail";
 import { createAuth } from "./auth";
 import type { HttpBindings } from "@hono/node-server";
 export function createApp(
@@ -30,7 +30,7 @@ export function createApp(
   port: number,
   baseURL = "http://127.0.0.1:" + port,
   limit = submissionLimiter(db),
-  mail = smtp(),
+  mail = createMail(),
   google = googleOptions(),
   caps = quotas(),
   admit = counters(db),
