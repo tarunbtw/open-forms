@@ -4,12 +4,12 @@ import { validate } from "@open-forms/shared";
 import { parseSubmissionRequest } from "../ingestion/parser";
 import { and, eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { submissions, forms, versions } from "../db/schema";
+import { submissions, forms, versions, user } from "../db/schema";
 import type { Database } from "../db/client";
 
 const target = alias(forms, "target");
 
-export function ingestion(db: Database) {
+export function ingestion(db: Database, maximum: number) {
   return new Hono().post("/:publicId", async (c) => {
     const type = c.req
       .header("content-type")
@@ -34,6 +34,27 @@ export function ingestion(db: Database) {
     const fields = parsed.fields;
     const hash = key ? fingerprint(fields) : null;
     return db.transaction(async (tx) => {
+      const publicId = c.req.param("publicId");
+      const [owner] = maximum
+        ? await tx
+            .select({
+              id: user.id,
+              used: sql<number>`case when usage_month=to_char(now() at time zone 'UTC','YYYY-MM') then monthly_submissions else 0 end`,
+              retry: sql<number>`ceil(extract(epoch from (date_trunc('month',now() at time zone 'UTC') + interval '1 month' - (now() at time zone 'UTC'))))::int`,
+            })
+            .from(user)
+            .where(
+              eq(
+                user.id,
+                tx
+                  .select({ id: forms.ownerId })
+                  .from(forms)
+                  .where(eq(forms.publicId, publicId)),
+              ),
+            )
+            .for("no key update")
+        : [];
+      if (maximum && !owner) return c.json({ error: "Unknown form" }, 404);
       const [form] = await tx
         .select({
           id: target.id,
@@ -91,6 +112,17 @@ export function ingestion(db: Database) {
       if (!schema) throw Error("Missing schema");
       const { body } = validate(schema.fields, fields);
       if (body.entry) {
+        if (owner && owner.used >= maximum) {
+          c.header("Retry-After", String(owner.retry));
+          return c.json(
+            {
+              code: "SUBMISSION_LIMIT",
+              error: "Monthly submission limit reached.",
+              retryAfter: owner.retry,
+            },
+            429,
+          );
+        }
         const [saved] = await tx
           .insert(submissions)
           .values({
@@ -104,11 +136,20 @@ export function ingestion(db: Database) {
             target: [submissions.formId, submissions.idempotencyKey],
           })
           .returning({ id: submissions.id });
-        if (saved)
+        if (saved) {
+          if (owner)
+            await tx
+              .update(user)
+              .set({
+                usageMonth: sql`to_char(now() at time zone 'UTC','YYYY-MM')`,
+                monthlySubmissions: owner.used + 1,
+              })
+              .where(eq(user.id, owner.id));
           return c.json(
             { id: saved.id, received: true, version: form.version },
             201,
           );
+        }
       }
       const previous = key && (await previousSubmission(tx, form.id, key));
       if (previous) return replay(previous);

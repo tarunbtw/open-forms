@@ -92,9 +92,9 @@ function Privacy() {
       </p>
       <p>
         Cookies support sign-in and verification. Sessions may record IP and
-        browser details. The server limits requests by IP address. Hosts may log
-        IPs, times and URLs. Your theme stays in local storage and the sample
-        stays in browser memory.
+        browser details. Request limits use temporary keyed hashes of IP
+        addresses and emails. Hosts may log IPs, times and URLs. Your theme
+        stays in local storage and the sample stays in browser memory.
       </p>
       <h2>Retention and requests</h2>
       <p>
@@ -162,7 +162,7 @@ function Security() {
       </p>
       <p>
         Schema checks validate fields. Retry keys reduce duplicates. Rate limits
-        apply per process and reset on restart. None verifies sender identity.
+        persist across restarts. None of these checks verifies sender identity.
       </p>
       <p>
         PostgreSQL stores readable JSON without end-to-end encryption. Restrict

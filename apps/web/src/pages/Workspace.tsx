@@ -164,7 +164,18 @@ function Dashboard({
     (t === "Test form" && selected?.status !== "active") ||
     (t === "Endpoint" && selected?.status === "archived");
   const tab = tabs.find((t) => t === search.tab && !unavailable(t)) ?? "Inbox";
-  const { unread, today, recent } = stats.data!;
+  const {
+    unread,
+    today,
+    recent,
+    formLimit,
+    totalForms,
+    monthlySubmissions,
+    submissionLimit,
+  } = stats.data!;
+  const full = formLimit > 0 && totalForms >= formLimit;
+  const exhausted =
+    submissionLimit > 0 && monthlySubmissions >= submissionLimit;
   const title =
     selected?.name ??
     (archived
@@ -201,9 +212,11 @@ function Dashboard({
       </Link>
       <div className="split">
         <small>Forms</small>
-        <Link aria-label="Create a form" className="icon" to="/dashboard/new">
-          <Plus />
-        </Link>
+        {!full && (
+          <Link aria-label="Create a form" className="icon" to="/dashboard/new">
+            <Plus />
+          </Link>
+        )}
       </div>
       <div className="form-links">
         {forms.map((f) => (
@@ -338,7 +351,18 @@ function Dashboard({
                 <h2>{title}</h2>
                 {selected && <Status form={selected} />}
               </div>
-              {(archived || creating || selected) && (
+              {home && (formLimit > 0 || submissionLimit > 0) && (
+                <p>
+                  {[
+                    formLimit > 0 && `Forms: ${totalForms}/${formLimit}`,
+                    submissionLimit > 0 &&
+                      `Submissions this month: ${monthlySubmissions}/${submissionLimit}`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              )}
+              {(archived || (creating && !full) || selected) && (
                 <p>
                   {archived
                     ? "Restore a form to review it before resuming collection."
@@ -359,6 +383,7 @@ function Dashboard({
             </div>
             {!creating &&
               !archived &&
+              (!full || selected) &&
               (!selected ? (
                 <Link className="btn primary" to="/dashboard/new">
                   <Plus />
@@ -396,6 +421,12 @@ function Dashboard({
                 </div>
               ))}
           </div>
+          {(home || selected?.status === "active") && exhausted && (
+            <p className="collection-note">
+              Monthly submission limit reached. Collection resumes on the first
+              day of next month at 00:00 UTC.
+            </p>
+          )}
           {(home || archived) && (
             <>
               {home && (
@@ -429,6 +460,14 @@ function Dashboard({
                     <div className="empty">
                       <Archive />
                       <p>No archived forms.</p>
+                    </div>
+                  ) : full ? (
+                    <div className="empty">
+                      <Archive />
+                      <p>Archived forms still use a form slot.</p>
+                      <Link className="textlink" to="/dashboard/archived">
+                        View archive
+                      </Link>
                     </div>
                   ) : (
                     <div className="empty">
@@ -487,7 +526,22 @@ function Dashboard({
             </>
           )}
           {inbox && <Feed userId={user.id} read={read} />}
-          {creating && (
+          {creating && full && (
+            <div className="collection-note">
+              <p>
+                Form limit reached. Archived forms still use a slot. Only
+                permanent deletion frees one.
+              </p>
+              <Link className="textlink" to="/dashboard">
+                View forms
+              </Link>
+              {" · "}
+              <Link className="textlink" to="/dashboard/archived">
+                View archive
+              </Link>
+            </div>
+          )}
+          {creating && !full && (
             <Builder
               busy={mutation.isPending}
               form={undefined}
@@ -654,10 +708,12 @@ function Dashboard({
                   </button>
                 ))}
               {!searching && <More page={matches} />}
-              <Link to="/dashboard/new" onClick={() => show(false)}>
-                <Plus />
-                New form
-              </Link>
+              {!full && (
+                <Link to="/dashboard/new" onClick={() => show(false)}>
+                  <Plus />
+                  New form
+                </Link>
+              )}
             </div>
           </div>
         </Modal>

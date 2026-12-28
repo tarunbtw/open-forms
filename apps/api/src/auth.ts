@@ -1,3 +1,4 @@
+import { counters } from "./ingestion/limits";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import type { googleOptions } from "./google";
 import { eq } from "drizzle-orm";
@@ -21,6 +22,7 @@ export function createAuth(
   baseURL: string,
   mail: MailOptions,
   google: ReturnType<typeof googleOptions>,
+  admit = counters(db),
 ) {
   const secret = process.env.BETTER_AUTH_SECRET;
   if (!secret || secret.length < 32)
@@ -144,7 +146,12 @@ export function createAuth(
     },
     rateLimit: {
       enabled: true,
-      storage: "memory",
+      customStorage: {
+        async consume(key, rule) {
+          const retry = await admit({ ["auth:" + key]: rule.max }, rule.window);
+          return { allowed: retry === 0, retryAfter: retry || null };
+        },
+      },
       customRules: {
         "/reset-password": { window: 60, max: 10 },
         "/verify-email": { window: 60, max: 10 },

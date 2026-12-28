@@ -1,17 +1,34 @@
 import { randomBytes } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, count } from "drizzle-orm";
 import { shape } from "@open-forms/shared";
 import { z } from "zod";
 import type { Database } from "../db/client";
-import { forms, versions, submissions } from "../db/schema";
+import { forms, versions, submissions, user } from "../db/schema";
 
 const generateEndpoint = () => "frm_" + randomBytes(15).toString("base64url");
 export const definition = z
   .object({ name: z.string().trim().min(1).max(48), fields: shape })
   .strict();
 type Definition = z.infer<typeof definition>;
-export function createForm(db: Database, ownerId: string, input: Definition) {
+export function createForm(
+  db: Database,
+  ownerId: string,
+  input: Definition,
+  maximum: number,
+) {
   return db.transaction(async (tx) => {
+    if (maximum) {
+      await tx
+        .select({ id: user.id })
+        .from(user)
+        .where(eq(user.id, ownerId))
+        .for("update");
+      const [row] = await tx
+        .select({ total: count() })
+        .from(forms)
+        .where(eq(forms.ownerId, ownerId));
+      if (row!.total >= maximum) return null;
+    }
     const [form] = await tx
       .insert(forms)
       .values({

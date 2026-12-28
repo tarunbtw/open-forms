@@ -10,6 +10,10 @@ import type { Form, Draft, LifecycleAction, Summary, Item } from "./forms";
 
 type Page<T> = { items: T[]; nextCursor: string | null; head?: string | null };
 type Stats = {
+  formLimit: number;
+  submissionLimit: number;
+  totalForms: number;
+  monthlySubmissions: number;
   forms: number;
   submissions: number;
   unread: number;

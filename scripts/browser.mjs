@@ -46,6 +46,7 @@ try {
       },
     },
     null,
+    { forms: 1, submissions: 1, mail: 10 },
   );
   api.on("request", getRequestListener(app.fetch));
   process.chdir("apps/web");
@@ -138,6 +139,17 @@ try {
   );
   assert.equal(entries.length, 1);
   assert.equal(entries[0].values.email, "alex@example.com");
+  await page.goto(origin + "/dashboard");
+  await visible("Forms: 1/1 · Submissions this month: 1/1");
+  await page.getByText(/Monthly submission limit reached/).waitFor();
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - innerWidth,
+    ),
+    0,
+  );
+  await page.goto(origin + "/dashboard/new");
+  await page.getByText(/Form limit reached/).waitFor();
   await page.setViewportSize({ width: 1280, height: 800 });
   await click("Account");
   await click("Delete account");

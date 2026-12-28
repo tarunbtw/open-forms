@@ -38,10 +38,18 @@ run `npm run db:migrate` before starting the updated api. the migration adds ses
 - verify with your password or the original google identity. google uses the existing callback uri with a separate state, pkce, nonce and verified subject check. it cannot create or link an account during this flow. google accounts require google to be enabled for deletion.
 - type `DELETE` and confirm within five minutes. an authorization works once in its original session. deletion revokes every session, removes the sign-in identity and active recovery records and invalidates the endpoints. it leaves the external google account untouched. existing downloads and database backups follow their own retention policies.
 
+## resource limits
+
+- run `npm run db:migrate` before starting the api. the migration counts existing submissions for the current utc month.
+- render allows one form and 50 new submissions per account per calendar month. archived and paused forms count. permanent deletion frees a slot without refunding usage. invalid data and idempotent replays do not spend monthly quota. the dashboard shows usage.
+- form creation returns 409 with `FORM_LIMIT` at capacity. new submissions return 429 with `SUBMISSION_LIMIT` and seconds until the next utc month in `Retry-After`.
+- render permits 250 outgoing mail attempts per installation in a rolling 24 hours. failed delivery attempts count. verification and password recovery each have a 60-second cooldown per address.
+- self-hosted quotas default to zero (disabled). set `MAX_FORMS`, `MONTHLY_SUBMISSIONS` and `DAILY_EMAILS` in the api environment or compose root env. only submissions received while the monthly quota is enabled are metered after migration. request throttling stays active.
+
 ## submission limits and retries
 
 - the api accepts up to 20 attempts per ip and form, 60 per ip across forms, and 120 per form across ips in a rolling 60-second window. an admitted attempt counts even if validation fails or a key is replayed. a blocked post returns 429 with `Retry-After` in seconds. wait at least that long before retrying.
-- local limits use the socket address. https deployments use the reverse proxy’s x-real-ip header. counters live in one node process, reset on restart and are capped at 30,000 active buckets. at capacity, new buckets receive 429 until space opens.
+- local limits use the socket address. https deployments use the reverse proxy’s x-real-ip header. postgresql stores rolling request times under keyed hashes. expired buckets are removed in batches on subsequent traffic. all instances must share the same database and auth secret.
 - for each logical submission, generate a fresh random uuid and send it as `Idempotency-Key`. reuse it with identical fields after a timeout, lost response, 429 or transient server error. the header is optional. without it each valid post creates a row, including plain html form posts.
 - keys are case-sensitive, 1–128 characters from `A-Z a-z 0-9 . _ : -`. invalid keys return 400. only successful submissions reserve a key. postgresql keeps the key unique within the form for the lifetime of the submission.
 - a retry returns the original 201 receipt and `Idempotency-Replayed: true`, even after a schema edit. changed fields return 409. comparison uses parsed fields before schema conversion, ignoring object key order and retaining value types and array order.

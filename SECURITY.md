@@ -20,7 +20,7 @@ for a problem with a specific installation, use its private operator contact on 
 3. **protect secrets.** use separate production credentials for the database, better auth, smtp and google. keep them in a secret store or access-restricted server env file. never copy them into the frontend, logs, issue reports or images. rotate compromised credentials and revoke affected sessions.
 4. **set up mail.** use authenticated smtp with tls, a verified sender and `REQUIRE_EMAIL_VERIFICATION=true`. test delivery, expired links and recovery before inviting users. keep google enabled for accounts created with it.
 5. **restrict storage.** grant only required database access. separate migration privileges when possible. enable storage and backup encryption, limit access to exports and test a restore. treat exported values as untrusted input.
-6. **monitor abuse.** request limits live in one process. use shared enforcement at the edge for multiple instances. monitor request volume, errors, storage and outbound mail. avoid logging bodies, cookies, callback query strings, search terms or reset links.
+6. **monitor abuse.** instances must share postgres and the same auth secret for shared rate limits. rotating this secret resets rate buckets. add edge protection to limit database traffic. monitor request volume, errors, storage and outbound mail. avoid logging bodies, cookies, callback query strings, search terms or reset links.
 7. **maintain the installation.** review dependency and image updates. back up before migrations. test upgrades on a copy. verify account isolation, downloads and deletion after deployment.
 
 ## personal data

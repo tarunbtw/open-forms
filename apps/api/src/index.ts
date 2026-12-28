@@ -1,20 +1,26 @@
-import { checkOrigins } from "./google";
+import { deployment, gateway } from "./deployment";
 import { serve } from "@hono/node-server";
 import { createApp } from "./app";
 import { connect } from "./db/client";
 import { user } from "./db/schema";
+const config = deployment(process.env);
+const { hostname, port, origin, baseURL } = config;
 const { db, pool } = connect();
-const port = Number(process.env.PORT ?? 3000);
-const origin = process.env.APP_URL ?? "http://127.0.0.1:5173";
-const baseURL = process.env.BETTER_AUTH_URL ?? "http://127.0.0.1:" + port;
-checkOrigins(origin, baseURL, process.env.NODE_ENV === "production");
-if ((process.env.HOST ?? "127.0.0.1") !== "127.0.0.1")
-  throw Error("Keep the API on loopback behind a reverse proxy");
+const ready = async () => db.select({ id: user.id }).from(user).limit(1);
+const route = gateway(config, ready);
 const app = createApp(db, origin, port, baseURL);
 try {
-  await db.select({ id: user.id }).from(user).limit(1);
-  const server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port }, () =>
-    console.log("open-forms API http://127.0.0.1:" + port),
+  await ready();
+  const server = serve(
+    {
+      hostname,
+      port,
+      async fetch(request, env) {
+        const result = await route(request);
+        return result instanceof Response ? result : app.fetch(result, env);
+      },
+    },
+    () => console.log("open-forms API http://" + hostname + ":" + port),
   );
   function close() {
     server.close(() => {

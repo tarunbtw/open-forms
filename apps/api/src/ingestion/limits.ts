@@ -1,50 +1,44 @@
-const defaults = {
-  windowMs: 60_000,
-  perAddress: 60,
-  perForm: 120,
-  perAddressAndForm: 20,
-  maxBuckets: 30_000,
-};
+import { createHmac } from "node:crypto";
+import type { Database } from "../db/client";
 
-export function submissionLimiter(
-  options: Partial<typeof defaults> = {},
-  clock = () => performance.now(),
-) {
-  const limits = { ...defaults, ...options };
-  const buckets = new Map<string, number[]>();
-  return (address: string, form: string) => {
-    const now = clock();
-    const cutoff = now - limits.windowMs;
-    for (const [key, times] of buckets) {
-      if (times.at(-1)! > cutoff) break;
-      buckets.delete(key);
-    }
-    const rules: [string, number][] = [
-      ["ip:" + address, limits.perAddress],
-      ["form:" + form, limits.perForm],
-      ["pair:" + address + "/" + form, limits.perAddressAndForm],
-    ];
-    const pending = new Map<string, number[]>();
-    let retryMs = 0;
-    let added = 0;
-    for (const [key, limit] of rules) {
-      const times = buckets.get(key) ?? [];
-      while (times.length && times[0]! <= cutoff) times.shift();
-      if (times.length >= limit)
-        retryMs = Math.max(retryMs, times[0]! - cutoff);
-      if (!buckets.has(key)) added++;
-      pending.set(key, times);
-    }
-    if (retryMs) return Math.ceil(retryMs / 1000);
-    if (buckets.size + added > limits.maxBuckets) {
-      const oldest = buckets.values().next().value;
-      return Math.max(1, Math.ceil(((oldest?.at(-1) ?? now) - cutoff) / 1000));
-    }
-    for (const [key, times] of pending) {
-      times.push(now);
-      buckets.delete(key);
-      buckets.set(key, times);
-    }
-    return 0;
+export function quotas(env: NodeJS.ProcessEnv = process.env) {
+  const hosted = env.DEPLOYMENT_MODE === "render";
+  function value(name: string, fallback: number) {
+    if (hosted) return fallback;
+    const raw = env[name] ?? "0";
+    if (!/^\d+$/.test(raw) || Number(raw) > 2147483647)
+      throw Error("Invalid " + name);
+    return Number(raw);
+  }
+  return {
+    forms: value("MAX_FORMS", 1),
+    submissions: value("MONTHLY_SUBMISSIONS", 50),
+    mail: value("DAILY_EMAILS", 250),
   };
+}
+
+export function counters(db: Database, clock?: () => number) {
+  const secret = process.env.BETTER_AUTH_SECRET;
+  if (!secret) throw Error("Missing BETTER_AUTH_SECRET");
+  return async (rules: Record<string, number>, seconds = 60, peek = false) => {
+    const keys = Object.keys(rules).map((key) =>
+      createHmac("sha256", secret)
+        .update("rate:" + key)
+        .digest("hex"),
+    );
+    const result = await db.$client.query<{ retry: number }>(
+      "select open_forms.admit($1,$2,$3,$4,$5) as retry",
+      [keys, Object.values(rules), seconds * 1000, clock?.() ?? null, peek],
+    );
+    return result.rows[0]!.retry;
+  };
+}
+export function submissionLimiter(db: Database, clock?: () => number) {
+  const admit = counters(db, clock);
+  return (address: string, form: string) =>
+    admit({
+      ["ip:" + address]: 60,
+      ["form:" + form]: 120,
+      ["pair:" + address + "/" + form]: 20,
+    });
 }

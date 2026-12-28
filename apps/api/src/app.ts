@@ -18,7 +18,7 @@ import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import type { Database } from "./db/client";
 import { workspaceRoutes } from "./workspace";
-import { submissionLimiter } from "./ingestion/limits";
+import { counters, quotas, submissionLimiter } from "./ingestion/limits";
 import { ingestion } from "./modules/ingestion";
 
 import { smtp } from "./mail";
@@ -29,9 +29,11 @@ export function createApp(
   origin: string,
   port: number,
   baseURL = "http://127.0.0.1:" + port,
-  limit = submissionLimiter(),
+  limit = submissionLimiter(db),
   mail = smtp(),
   google = googleOptions(),
+  caps = quotas(),
+  admit = counters(db),
 ) {
   const app = new Hono<{
     Bindings: HttpBindings;
@@ -44,7 +46,22 @@ export function createApp(
       dashboard.hostname === "localhost" ? "127.0.0.1" : "localhost";
     dashboardOrigins.push(dashboard.origin);
   }
-  const auth = createAuth(db, dashboardOrigins, baseURL, mail, google);
+  const emailBudget = (peek: boolean) =>
+    caps.mail ? admit({ "outgoing-mail": caps.mail }, 86400, peek) : 0;
+  const auth = createAuth(
+    db,
+    dashboardOrigins,
+    baseURL,
+    {
+      required: mail.required,
+      async send(message) {
+        if (await emailBudget(false)) throw Error("Email budget exhausted");
+        await mail.send(message);
+      },
+    },
+    google,
+    admit,
+  );
   const publicHost = new URL(baseURL);
   const hosted = publicHost.protocol === "https:";
   const hosts = hosted
@@ -59,7 +76,7 @@ export function createApp(
     c.set("address", address);
     await next();
   });
-  const cooldowns = new Map<string, number>();
+
   app.onError((error, c) => {
     if (error instanceof HTTPException)
       return c.json({ error: error.message }, error.status);
@@ -81,7 +98,7 @@ export function createApp(
   app.post("/v1/f/:publicId", async (c, next) => {
     const id = c.req.param("publicId");
     const valid = /^frm_[A-Za-z0-9_-]{20}$/.test(id);
-    const retryAfter = limit(c.get("address"), valid ? id : "invalid");
+    const retryAfter = await limit(c.get("address"), valid ? id : "invalid");
     if (retryAfter) {
       c.header("Retry-After", String(retryAfter));
       return c.json({ error: "Too many submissions", retryAfter }, 429);
@@ -135,11 +152,6 @@ export function createApp(
     sameSite: "Strict" as const,
   };
   const redirectURI = baseURL + "/api/auth/callback/google";
-  const checks = submissionLimiter({
-    perAddress: 20,
-    perForm: 10,
-    perAddressAndForm: 5,
-  });
   app.get("/api/auth/callback/google", async (c, next) => {
     const state = c.req.query("state");
     if (!google || !state?.startsWith("delete.")) return next();
@@ -231,16 +243,34 @@ export function createApp(
         .json()
         .catch(() => null);
       if (typeof body?.email === "string" && body.email.length <= 320) {
-        const now = Date.now();
-        for (const [key, until] of cooldowns) {
-          if (until > now) break;
-          cooldowns.delete(key);
+        const throttle = await admit({ ["mail-ip:" + c.get("address")]: 20 });
+        if (throttle) {
+          c.header("Retry-After", String(throttle));
+          return c.json(
+            {
+              code: "TOO_MANY_REQUESTS",
+              message: "Too many requests. Please try again later.",
+            },
+            429,
+          );
         }
         const key =
           (recovery ? "reset:" : "verify:") + body.email.trim().toLowerCase();
-        const until = cooldowns.get(key);
-        if (!signup && until) {
-          c.header("Retry-After", String(Math.ceil((until - now) / 1000)));
+        const exhausted = await emailBudget(true);
+        if (exhausted) {
+          c.header("Retry-After", String(exhausted));
+          return c.json(
+            {
+              code: "EMAIL_LIMIT",
+              message:
+                "Email delivery is temporarily unavailable. Please try later.",
+            },
+            429,
+          );
+        }
+        const retry = signup ? 0 : await admit({ [key]: 1 });
+        if (retry) {
+          c.header("Retry-After", String(retry));
           return c.json(
             {
               code: "EMAIL_COOLDOWN",
@@ -250,19 +280,11 @@ export function createApp(
           );
         }
         if (signup) signupKey = key;
-        else if (!until && cooldowns.size < 10000)
-          cooldowns.set(key, now + 60000);
       }
     }
     req.headers.set("x-open-forms-ip", c.get("address"));
     const response = await auth.handler(req);
-    if (
-      response.ok &&
-      signupKey &&
-      cooldowns.size < 10000 &&
-      !cooldowns.has(signupKey)
-    )
-      cooldowns.set(signupKey, Date.now() + 60000);
+    if (response.ok && signupKey) await admit({ [signupKey]: 1 });
     return response;
   });
   app.use("/api/*", async (c, next) => {
@@ -316,7 +338,11 @@ export function createApp(
   app.use("/api/account/*", async (c, next) => {
     if (c.req.method !== "POST") return next();
 
-    const retry = checks(c.get("address"), c.get("userId"));
+    const retry = await admit({
+      ["check-ip:" + c.get("address")]: 20,
+      ["check-user:" + c.get("userId")]: 10,
+      ["check-pair:" + c.get("address") + "/" + c.get("userId")]: 5,
+    });
     if (retry) {
       c.header("Retry-After", String(retry));
       return c.json(
@@ -371,8 +397,8 @@ export function createApp(
     deleteCookie(c, receipt, cookieOptions);
     return c.body(null, 204);
   });
-  app.route("/v1/f", ingestion(db));
-  app.route("/api", workspaceRoutes(db));
+  app.route("/v1/f", ingestion(db, caps.submissions));
+  app.route("/api", workspaceRoutes(db, caps));
   return app;
 }
 export type AppType = ReturnType<typeof createApp>;

@@ -166,7 +166,9 @@ export async function overview(db: Database, owner: string, zone: string) {
   }
   const [counts, recent] = await Promise.all([
     db.$client.query(
-      `select (select count(*)::int from open_forms.forms where owner_id=$1 and status<>'archived') forms,count(*)::int submissions,
+      `select (select count(*)::int from open_forms.forms where owner_id=$1) as "totalForms",
+ (select case when usage_month=to_char(now() at time zone 'UTC','YYYY-MM') then monthly_submissions else 0 end from open_forms.users where id=$1) as "monthlySubmissions",
+ (select count(*)::int from open_forms.forms where owner_id=$1 and status<>'archived') forms,count(*)::int submissions,
  count(s.id) filter(where s.read_at is null)::int unread,
  count(s.id) filter(where s.created_at>=date_trunc('day',now(),$2))::int today
  from open_forms.forms f join open_forms.submissions s on f.id=s.form_id

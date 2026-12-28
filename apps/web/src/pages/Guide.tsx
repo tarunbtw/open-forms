@@ -196,7 +196,12 @@ export function Docs() {
             <p>
               In any 60 seconds, one IP can make 20 attempts per form and 60
               across forms. Each form accepts up to 120 attempts across all IPs.
-              Invalid submissions and retries count.
+              Invalid submissions and retries count toward these request limits.
+            </p>
+            <p>
+              Check the dashboard for account limits. Only new, accepted
+              submissions count toward monthly usage. Deleting a form keeps that
+              usage until the next month starts at 00:00 UTC.
             </p>
             <p>
               For each new submission, generate an <code>Idempotency-Key</code>.

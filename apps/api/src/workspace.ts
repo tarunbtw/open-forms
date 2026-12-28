@@ -1,3 +1,4 @@
+import type { quotas } from "./ingestion/limits";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { Database } from "./db/client";
@@ -15,7 +16,7 @@ import { exportEntries } from "./modules/exports";
 const uuid = z.string().uuid();
 const change = definition.extend({ version: z.number().int().positive() });
 
-export function workspaceRoutes(db: Database) {
+export function workspaceRoutes(db: Database, caps: ReturnType<typeof quotas>) {
   const app = new Hono<{ Variables: { userId: string } }>();
   app.delete("/forms/:id", async (c) => {
     const id = c.req.param("id");
@@ -41,7 +42,11 @@ export function workspaceRoutes(db: Database) {
     return c.body(null, 204);
   });
   app.get("/dashboard", async (c) =>
-    c.json(await overview(db, c.get("userId"), c.req.query("zone") ?? "UTC")),
+    c.json({
+      ...(await overview(db, c.get("userId"), c.req.query("zone") ?? "UTC")),
+      formLimit: caps.forms,
+      submissionLimit: caps.submissions,
+    }),
   );
   app.get("/forms", async (c) =>
     c.json(await formPage(db, c.get("userId"), c.req.query())),
@@ -76,7 +81,17 @@ export function workspaceRoutes(db: Database) {
         { error: input.error.issues[0]?.message ?? "Invalid schema" },
         422,
       );
-    return c.json(await createForm(db, c.get("userId"), input.data), 201);
+    const form = await createForm(db, c.get("userId"), input.data, caps.forms);
+    if (!form)
+      return c.json(
+        {
+          code: "FORM_LIMIT",
+          error:
+            "Form limit reached. Archived forms also count toward your limit.",
+        },
+        409,
+      );
+    return c.json(form, 201);
   });
   app.post("/forms/:id/:action", async (c) => {
     const { id, action } = c.req.param();

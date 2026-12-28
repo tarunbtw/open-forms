@@ -1,5 +1,6 @@
 import {
   pgSchema,
+  bigint,
   boolean,
   uniqueIndex,
   uuid,
@@ -30,6 +31,8 @@ export const user = schema.table("users", {
   id: text().primaryKey(),
   name: text().notNull(),
   email: text().notNull().unique(),
+  usageMonth: text("usage_month"),
+  monthlySubmissions: integer("monthly_submissions").notNull().default(0),
   emailVerified: boolean("email_verified").notNull().default(false),
   image: text(),
   createdAt: created(),
@@ -158,3 +161,13 @@ export const deletionChecks = schema.table("deletion_checks", {
   nonce: text(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 });
+
+export const rateBuckets = schema.table(
+  "rate_buckets",
+  {
+    key: text().primaryKey(),
+    hits: bigint({ mode: "number" }).array().notNull(),
+    expires: bigint({ mode: "number" }).notNull(),
+  },
+  (t) => [index("rate_expiry_idx").on(t.expires)],
+);

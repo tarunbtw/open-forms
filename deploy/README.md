@@ -1,0 +1,18 @@
+# render and cloudflare pages
+
+use one public https origin without a trailing slash. keep previews isolated from production secrets and data. the [self-hosted setup](../README.md#https-deployments) keeps node on loopback and needs no pages function or proxy secret.
+
+1. reserve the pages hostname. use the repository root for both services and node 24. generate two independent secrets with `openssl rand -hex 32`. store values in provider settings only.
+2. create a dedicated postgres database. use the direct neon connection with tls. from `apps/api`, run `node --import tsx src/db/migrate.ts` with the production `DATABASE_URL` in the environment after installing dependencies. run migrations once before each release.
+3. create a render node web service using [render settings](render.env.example). build with `npm ci --omit=dev -w apps/api -w packages/shared`. start with `node --import tsx apps/api/src/index.ts`. let render set the port. use `/health` as the health check.
+4. configure [pages settings](pages.env.example) for production. use `npm run build:web` and output `apps/web/dist`. keep the root `functions` directory. store `PROXY_SECRET` as an encrypted function binding. redeploy after changing settings.
+5. register the public pages origin followed by `/api/auth/callback/google` for google sign-in. verify signup, email delivery, sessions, submissions and exports before opening registration.
+
+the current mail adapter uses smtp. render free blocks ports 25, 465 and 587. public launch is pending the https mail adapter. never use mailpit for public accounts.
+
+## checks
+
+- render `/health` returns 200 without touching postgres. use this url for uptime checks.
+- render `/ready` requires the shared secret in `x-open-forms-proxy` and returns 200 or 503 after querying the user table. keep this check internal. compose checks readiness on loopback.
+- direct render api requests should return 403. pages `/api/auth/config` should return the public origin. pages forwards only `/api/*` and `/v1/*`, replaces client ip headers and passes redirects back to the browser.
+- keep request headers, cookies, callback query strings and secrets out of logs. rotate the proxy secret on both services together.

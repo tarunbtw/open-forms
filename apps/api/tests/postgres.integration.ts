@@ -4,7 +4,7 @@ import { generateKeyPair, exportJWK, SignJWT } from "jose";
 import { createHash } from "node:crypto";
 import { googleOptions } from "../src/google";
 import { smtp, type MailOptions } from "../src/mail";
-import { submissionLimiter } from "../src/ingestion/limits";
+import { submissionLimiter, counters, quotas } from "../src/ingestion/limits";
 import { vi, beforeAll, afterAll, expect, test } from "vitest";
 import { inArray } from "drizzle-orm";
 import { createApp } from "../src/app";
@@ -23,6 +23,7 @@ for (const file of [".env", ".env.local"]) {
     Object.assign(process.env, parseEnv(readFileSync(file, "utf8")));
 }
 if (configured) process.env.DATABASE_URL = configured;
+process.env.BETTER_AUTH_SECRET = crypto.randomUUID();
 const { db, pool } = connect();
 let now = 0;
 const server = createServer();
@@ -185,12 +186,14 @@ beforeAll(async () => {
     origin,
     address.port,
     undefined,
-    submissionLimiter({}, () => now),
+    submissionLimiter(db, () => now),
     mail,
     googleOptions({
       GOOGLE_CLIENT_ID: "test-client",
       GOOGLE_CLIENT_SECRET: "test-secret",
     }),
+    quotas({}),
+    counters(db, () => Date.now() + now),
   );
   server.on("request", getRequestListener(app.fetch));
   headers.cookie = await register(accounts[0]!);
@@ -1471,4 +1474,169 @@ test("password deletion is bound to a live session and serializes with ingestion
       person.email,
     ]);
   }
+});
+
+test("distributed rolling limits reject atomically, expire individually and keep blocked attempts free", async () => {
+  let time = Date.now();
+  const left = counters(db, () => time),
+    right = counters(db, () => time);
+  const id = crypto.randomUUID();
+  const a = { [id]: 2 };
+  expect(await left(a)).toBe(0);
+  time += 59000;
+  expect(await right(a)).toBe(0);
+  const b = { ["other" + id]: 1 };
+  expect(await left({ ...a, ...b })).toBe(1);
+  expect(await right(b)).toBe(0);
+  time += 1000;
+  expect(await right(a)).toBe(0);
+  expect(await left(a)).toBe(59);
+  const budget = { ["mail" + id]: 5 };
+  const concurrent = await Promise.all(
+    Array.from({ length: 20 }, (_, i) => (i % 2 ? right : left)(budget, 86400)),
+  );
+  expect(concurrent.filter((n) => n === 0)).toHaveLength(5);
+  expect(await counters(db, () => time)(budget, 86400, true)).toBe(86400);
+  time += 86400000;
+  expect(await left(budget, 86400)).toBe(0);
+});
+
+test("hosted quotas serialize form creation and monthly usage across instances", async () => {
+  now += 120000;
+  const person = {
+    name: "Quota Test",
+    email: crypto.randomUUID() + "@example.com",
+    password: crypto.randomUUID(),
+  };
+  accounts.push(person);
+  const cookie = await register(person);
+  const site = "https://forms.example.org";
+  const caps = quotas({ DEPLOYMENT_MODE: "render" });
+  const make = () =>
+    createApp(db, site, 3000, site, undefined, mail, null, caps);
+  const instances = [make(), make()];
+  let seq = 0;
+  function call(
+    path: string,
+    data?: unknown,
+    key?: string,
+    method = data ? "POST" : "GET",
+  ) {
+    const n = seq++;
+    return instances[n % 2]!.request(site + path, {
+      method,
+      headers: {
+        host: "forms.example.org",
+        origin: site,
+        "x-real-ip": "192.0.2." + ((n % 180) + 1),
+        "content-type": "application/json",
+        cookie: cookie.replaceAll("open-forms.", "__Secure-open-forms."),
+        ...(key ? { "idempotency-key": key } : {}),
+      },
+      ...(data ? { body: JSON.stringify(data) } : {}),
+    });
+  }
+  const create = () => call("/api/forms", { name, fields: [email] });
+  const attempts = await Promise.all(Array.from({ length: 8 }, create));
+  expect(attempts.filter((r) => r.status === 409)).toHaveLength(7);
+  const form = await attempts.find((r) => r.status === 201)!.json();
+  const path = "/v1/f/" + form.publicId;
+  const entry = { email: "a@example.org" };
+  expect((await call(path, {})).status).toBe(422);
+  const initial = await Promise.all(
+    Array.from({ length: 49 }, (_, i) => call(path, entry, "first-" + i)),
+  );
+  expect(initial.every((r) => r.status === 201)).toBe(true);
+  const race = await Promise.all(
+    Array.from({ length: 10 }, (_, i) => call(path, entry, "race-" + i)),
+  );
+  const winner = race.findIndex((r) => r.status === 201);
+  expect(winner).toBeGreaterThanOrEqual(0);
+  expect(race.filter((r) => r.status === 429)).toHaveLength(9);
+  const replay = await call(path, entry, "race-" + winner);
+  expect(replay.headers.get("Idempotency-Replayed")).toBe("true");
+  expect(await replay.json()).toEqual(await race[winner]!.json());
+  expect(
+    (await call(path, { email: "b@example.org" }, "race-" + winner)).status,
+  ).toBe(409);
+  const blocked = await call(path, entry);
+  expect(Number(blocked.headers.get("Retry-After"))).toBeGreaterThan(0);
+  expect(await blocked.json()).toMatchObject({ code: "SUBMISSION_LIMIT" });
+  expect(await (await call("/api/dashboard")).json()).toMatchObject({
+    totalForms: 1,
+    monthlySubmissions: 50,
+    submissionLimit: 50,
+    submissions: 50,
+  });
+  const route = "/api/forms/" + form.id;
+  await call(route + "/archive", {});
+  expect((await create()).status).toBe(409);
+  const archived = await (await call(route)).json();
+  expect(
+    (
+      await call(
+        route,
+        { name, archivedAt: archived.archivedAt },
+        undefined,
+        "DELETE",
+      )
+    ).status,
+  ).toBe(204);
+  const next = await (await create()).json();
+  const updated = "/v1/f/" + next.publicId;
+  expect((await call(updated, entry)).status).toBe(429);
+  await pool.query(
+    "update open_forms.users set usage_month='2000-01' where email=$1",
+    [person.email],
+  );
+  expect((await call(updated, entry)).status).toBe(201);
+  expect((await (await call("/api/dashboard")).json()).monthlySubmissions).toBe(
+    1,
+  );
+});
+
+test("mail attempts and recovery cooldowns persist across app restarts", async () => {
+  const site = "https://forms.example.org";
+  const sent: string[] = [];
+  const restart = () =>
+    createApp(
+      db,
+      site,
+      3000,
+      site,
+      undefined,
+      {
+        required: true,
+        send: async (m) => {
+          sent.push(m.to);
+        },
+      },
+      null,
+      { forms: 0, submissions: 0, mail: 2 },
+      counters(db, () => Date.now() + now + 120000),
+    );
+  const reset = (address: string) =>
+    restart().request(site + "/api/auth/request-password-reset", {
+      method: "POST",
+      headers: {
+        host: "forms.example.org",
+        origin: site,
+        "x-real-ip": "203.0.113.50",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ email: address }),
+    });
+  const a = accounts[0]!.email,
+    b = accounts[1]!.email;
+  expect((await reset(a)).status).toBe(200);
+  await vi.waitFor(() => expect(sent).toEqual([a]));
+  expect((await (await reset(a.toUpperCase())).json()).code).toBe(
+    "EMAIL_COOLDOWN",
+  );
+  expect((await reset(b)).status).toBe(200);
+  await vi.waitFor(() => expect(sent).toEqual([a, b]));
+  const capped = await reset(crypto.randomUUID() + "@example.com");
+  expect(capped.status).toBe(429);
+  expect((await capped.json()).code).toBe("EMAIL_LIMIT");
+  expect(sent).toHaveLength(2);
 });

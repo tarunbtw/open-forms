@@ -25,7 +25,7 @@ the included compose setup is for private testing. **anyone who can read mailpit
 
 - submissions are stored as readable json. the operator controls hosting, storage encryption, database access, logs and backups.
 - replies have no automatic expiry. archiving keeps the data. the dashboard deletes whole forms or accounts, not individual replies. plan how to handle individual requests before collecting personal data.
-- signup is open. protect private installations at the proxy. per-process limits reset on restart and do not replace abuse monitoring.
+- signup is open. protect private installations at the proxy. postgresql enforces shared request limits. [account and email quotas](docs/behavior.md#resource-limits) are optional for self-hosting.
 - the project makes no claim of regulatory compliance, certification or guaranteed data residency. read [security and privacy responsibilities](SECURITY.md) before going live.
 
 ## run locally with docker compose
@@ -78,6 +78,8 @@ an optional git-ignored `apps/api/.env.local` overrides the database url for loc
 duplicate signup and wrong-method errors reveal whether an email is registered. recovery responses stay generic. the migration refuses to proceed if a previous installation has multiple sign-in methods for one user. resolve those accounts with their owners before upgrading.
 
 ## https deployments
+
+see [render and cloudflare pages](deploy/README.md) for the hosted setup. the following steps use the default self-hosted mode.
 
 run the dashboard and api behind one https origin. for example, set `APP_URL` and `BETTER_AUTH_URL` to `https://forms.example.org` without a trailing slash. set `VITE_API_URL` to this origin before building the web app. register `https://forms.example.org/api/auth/callback/google` with that installation’s google client. self-hosters supply their own keys or leave google disabled.
 
