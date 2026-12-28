@@ -1,3 +1,4 @@
+import { More, Responses, Feed, formatEntryTime } from "./SubmissionFeed";
 import { DeleteAccount } from "./Deletion";
 
 import { CopyButton } from "./Examples";
@@ -13,7 +14,6 @@ import {
 import { useEffect, useState } from "react";
 import {
   Archive,
-  ArrowDownToLine,
   Plus,
   Search,
   FileText,
@@ -32,12 +32,7 @@ import {
 } from "lucide-react";
 import { Brand, ThemeButton, Missing } from "./LandingPage";
 import { type Item, type Form, type Entry, type Draft } from "../lib/forms";
-import {
-  useWorkspace,
-  useInbox,
-  useFormList,
-  useDebounce,
-} from "../lib/useWorkspace";
+import { useWorkspace, useFormList, useDebounce } from "../lib/useWorkspace";
 import { Builder } from "./FormBuilder";
 import { Tester, Endpoint } from "./Endpoint";
 import "./workspace.css";
@@ -46,14 +41,6 @@ import { signOut, useAccountSession } from "../lib/auth";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Modal } from "./Modal";
-function format(time: number) {
-  return new Date(time).toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
 const tabs = ["Inbox", "Schema", "Endpoint", "Test form"];
 export function Workspace() {
   const session = useAccountSession();
@@ -478,7 +465,7 @@ function Dashboard({
                     <span>{f.submissionCount}</span>
                     <time>
                       {f.lastResponse
-                        ? format(Date.parse(f.lastResponse))
+                        ? formatEntryTime(Date.parse(f.lastResponse))
                         : "No responses"}
                     </time>
                     <ChevronRight />
@@ -678,7 +665,7 @@ function Dashboard({
       {detail && (
         <Modal title="Submission" close={() => view(null)}>
           <time>
-            {format(detail.time)} · Schema v{detail.version}
+            {formatEntryTime(detail.time)} · Schema v{detail.version}
           </time>
           {Object.entries(detail.values).map(([k, v]) => (
             <div className="value" key={k}>
@@ -692,210 +679,5 @@ function Dashboard({
         </Modal>
       )}
     </div>
-  );
-}
-function More({
-  page,
-}: {
-  page: {
-    isFetchNextPageError: boolean;
-    hasNextPage: boolean;
-    isFetchingNextPage: boolean;
-    fetchNextPage: () => Promise<unknown>;
-  };
-}) {
-  if (!page.hasNextPage) return null;
-  return (
-    <button
-      className="btn small more"
-      disabled={page.isFetchingNextPage}
-      onClick={() => void page.fetchNextPage()}
-    >
-      {page.isFetchingNextPage
-        ? "Loading…"
-        : page.isFetchNextPageError
-          ? "Retry loading"
-          : "Load more"}
-    </button>
-  );
-}
-type ResponseProps = {
-  read: (form: Item["form"], entry: Entry) => void;
-  test?: (() => void) | undefined;
-};
-function Feed({
-  userId,
-  formId,
-  read,
-  test,
-}: ResponseProps & { userId: string; formId?: string }) {
-  const [q, search] = useState("");
-  const [unread, toggle] = useState(false);
-  const [exporting, show] = useState(false);
-  const [filtered, restrict] = useState(false);
-  const term = useDebounce(q);
-  const feed = useInbox(userId, formId, term, unread);
-  const filtering = unread || !!q.trim();
-  return (
-    <>
-      <div className="split tools inbox-tools">
-        <label className="search">
-          <Search />
-          <input
-            type="search"
-            aria-label="Search submissions"
-            placeholder="Search submissions"
-            maxLength={200}
-            value={q}
-            onChange={(e) => search(e.target.value)}
-          />
-        </label>
-        <button
-          className="btn small"
-          aria-pressed={unread}
-          onClick={() => toggle(!unread)}
-        >
-          Unread
-        </button>
-        <button
-          className="btn small"
-          onClick={() => {
-            restrict(filtering);
-            show(true);
-          }}
-        >
-          <ArrowDownToLine />
-          Export
-        </button>
-      </div>
-      {feed.hasNew && (
-        <button className="btn small more" onClick={() => void feed.refresh()}>
-          New submissions available
-        </button>
-      )}
-      {feed.isPending ? (
-        <p role="status">Loading submissions…</p>
-      ) : feed.isError && !feed.data ? (
-        <button className="btn" onClick={() => void feed.refetch()}>
-          Retry loading submissions
-        </button>
-      ) : (
-        <>
-          <Responses
-            items={feed.items}
-            read={read}
-            test={test}
-            clear={
-              filtering
-                ? () => {
-                    search("");
-                    toggle(false);
-                  }
-                : undefined
-            }
-          />
-          <More page={feed} />
-        </>
-      )}
-      {exporting && (
-        <Modal title="Export submissions" close={() => show(false)}>
-          {filtering ? (
-            <label>
-              Include
-              <select
-                value={filtered ? "filtered" : "all"}
-                onChange={(e) => restrict(e.target.value === "filtered")}
-              >
-                <option value="filtered">All matching submissions</option>
-                <option value="all">All submissions</option>
-              </select>
-            </label>
-          ) : (
-            <p>Includes all submissions across every page.</p>
-          )}
-          <div className="actions export-links">
-            {["csv", "json"].map((format) => (
-              <a
-                key={format}
-                className="btn"
-                download
-                href={
-                  feed.exportUrl +
-                  new URLSearchParams({
-                    format,
-                    ...(filtered
-                      ? { q: q.trim(), unread: String(unread) }
-                      : {}),
-                  })
-                }
-                onClick={() => show(false)}
-              >
-                Download {format.toUpperCase()}
-              </a>
-            ))}
-          </div>
-        </Modal>
-      )}
-    </>
-  );
-}
-function Responses({
-  items: rows,
-  read,
-  compact,
-  test,
-  clear,
-}: ResponseProps & {
-  items: Item[];
-  compact?: boolean;
-  clear?: (() => void) | undefined;
-}) {
-  return (
-    <>
-      <section className="table-box">
-        {rows.map(({ form, entry }) => {
-          const vals = Object.values(entry.values);
-          return (
-            <button
-              className="row"
-              key={entry.id ?? form.id + entry.time}
-              onClick={() => read(form, entry)}
-            >
-              <i className={entry.read ? "" : "dot"} />
-              <strong>
-                {String(
-                  entry.values.name ??
-                    entry.values.email ??
-                    vals[0] ??
-                    "Submission",
-                )}
-              </strong>
-              <span>
-                {!test && <b>{form.name}</b>}
-                {String(entry.values.message ?? vals.slice(1).join(" · "))}
-              </span>
-              <time>{format(entry.time)}</time>
-              <ChevronRight />
-            </button>
-          );
-        })}
-        {!rows.length && (
-          <div className="empty">
-            <Inbox />
-            <p>{clear ? "No matching submissions." : "Your inbox is empty."}</p>
-            {clear && (
-              <button className="btn" onClick={clear}>
-                Clear filters
-              </button>
-            )}
-            {test && !clear && (
-              <button className="btn" onClick={test}>
-                Test form <ArrowRight />
-              </button>
-            )}
-          </div>
-        )}
-      </section>
-    </>
   );
 }
