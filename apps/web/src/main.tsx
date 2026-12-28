@@ -16,6 +16,12 @@ const queryClient = new QueryClient({
   },
 });
 
+document.addEventListener("keydown", () => {
+  document.documentElement.dataset.keyboard = "";
+});
+document.addEventListener("pointerdown", () => {
+  delete document.documentElement.dataset.keyboard;
+});
 const container = document.getElementById("root");
 if (container) {
   createRoot(container).render(
@@ -25,6 +31,6 @@ if (container) {
           <RouterProvider router={router} />
         </QueryClientProvider>
       </ThemeProvider>
-    </StrictMode>
+    </StrictMode>,
   );
 }

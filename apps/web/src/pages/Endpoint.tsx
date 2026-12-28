@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
-import { ArrowRight, Send, Copy, Check } from "lucide-react";
-import { toast } from "sonner";
-import { Snippet } from "./LandingPage";
+import { ArrowRight, Send } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { Snippet, CopyButton } from "./Examples";
 import type { Form, Field } from "../lib/forms";
 
 const example = {
@@ -52,7 +52,6 @@ export function Endpoint({
   url: string;
   test?: (() => void) | undefined;
 }) {
-  const [copied, set] = useState(false);
   const payload = JSON.stringify(
     Object.fromEntries(form.fields.map((f) => [f.name, sample(f)])),
     null,
@@ -84,27 +83,13 @@ export function Endpoint({
       <section className="panel">
         <h3>Form endpoint</h3>
         <p>
-          Accepts JSON and URL-encoded forms while your local server is running.
-          Use sample data only.
+          Use this URL in your form’s <code>action</code> or send JSON with
+          Fetch.
         </p>
         <div className="address">
           <b>POST</b>
           <code>{url}</code>
-          <button
-            className="icon"
-            aria-label="Copy endpoint"
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(url);
-                set(true);
-                setTimeout(() => set(false), 1600);
-              } catch {
-                toast.error("Select the URL to copy it manually.");
-              }
-            }}
-          >
-            {copied ? <Check /> : <Copy />}
-          </button>
+          <CopyButton label="Copy endpoint" text={url} key={url} />
         </div>
         <button className="btn primary" disabled={!test} onClick={test}>
           Test form <ArrowRight />
@@ -127,9 +112,10 @@ export function Endpoint({
           <Snippet key={language} code={samples[language]} />
           {language === "Fetch" && (
             <p>
-              Call <code>send()</code> again with the same key to retry. Use a
-              new key for each new submission. For HTTP 429, wait the number of
-              seconds in <code>Retry-After</code>.
+              Retry with the same key.{" "}
+              <Link className="textlink" to="/docs" hash="retries">
+                Limits and retries <ArrowRight />
+              </Link>
             </p>
           )}
         </section>
@@ -154,13 +140,22 @@ export function Tester({
   );
   const [busy, wait] = useState(false);
   const [json, toggle] = useState(false);
-  const [data, edit] = useState(
-    JSON.stringify(
-      Object.fromEntries(form.fields.map((f) => [f.name, sample(f)])),
-      null,
-      2,
-    ),
+  const [values, fill] = useState<Record<string, string>>({});
+  const samples = Object.fromEntries(
+    form.fields.map((f) => [f.name, sample(f)]),
   );
+  const [data, edit] = useState(() => JSON.stringify(samples, null, 2));
+  function control(name: string) {
+    return {
+      name,
+      value: Object.hasOwn(values, name) ? (values[name] ?? "") : "",
+      onChange: (
+        e: React.ChangeEvent<
+          HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+        >,
+      ) => fill({ ...values, [name]: e.target.value }),
+    };
+  }
   return (
     <div className="test-grid">
       <form
@@ -209,7 +204,26 @@ export function Tester({
           }
         }}
       >
-        <h3>Request</h3>
+        <div className="split">
+          <h3>Request</h3>
+          <button
+            type="button"
+            disabled={busy}
+            className="textlink fill-sample"
+            onClick={() => {
+              if (json) edit(JSON.stringify(samples, null, 2));
+              else
+                fill(
+                  Object.fromEntries(
+                    form.fields.map((f) => [f.name, String(samples[f.name])]),
+                  ),
+                );
+              set(undefined);
+            }}
+          >
+            Fill sample
+          </button>
+        </div>
         <div className="tabs">
           {["Form", "JSON"].map((t, i) => (
             <button
@@ -238,9 +252,9 @@ export function Tester({
               {f.name}
               {f.required ? " *" : ""}
               {f.type === "textarea" ? (
-                <textarea name={f.name} />
+                <textarea {...control(f.name)} />
               ) : f.type === "boolean" ? (
-                <select name={f.name}>
+                <select {...control(f.name)}>
                   <option value="">Choose…</option>
                   <option>true</option>
                   <option>false</option>
@@ -249,7 +263,7 @@ export function Tester({
                 <input
                   type={f.type === "date" ? "date" : "text"}
                   placeholder={String(sample(f))}
-                  name={f.name}
+                  {...control(f.name)}
                 />
               )}
             </label>
@@ -264,11 +278,19 @@ export function Tester({
         <h3>Response</h3>
         <p>POST {new URL(url).pathname}</p>
         {result ? (
-          <>
+          <div className="feedback">
             <strong className={result.status === 201 ? "success" : "failure"}>
               {result.status === 201
                 ? "201 Created"
-                : (result.status || "") + " Request failed"}
+                : result.status === 422
+                  ? "422 Check your fields"
+                  : result.status === 429
+                    ? "429 Too many requests"
+                    : result.status === 403
+                      ? "403 Collection paused"
+                      : result.status === 0
+                        ? "Connection failed"
+                        : result.status + " Request failed"}
             </strong>
             <pre>{JSON.stringify(result.body, null, 2)}</pre>
             {result.status === 201 && (
@@ -276,9 +298,11 @@ export function Tester({
                 View inbox <ArrowRight />
               </button>
             )}
-          </>
+          </div>
         ) : (
-          <p>Send a request to inspect the status and response body.</p>
+          <p>
+            {busy ? "Sending request…" : "Valid tests appear in your inbox."}
+          </p>
         )}
       </section>
     </div>

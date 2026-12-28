@@ -2,17 +2,26 @@ import { Link } from "@tanstack/react-router";
 import { email } from "../lib/forms";
 import { validate } from "@open-forms/shared";
 import {
-  Mail,
+  ArrowUp,
   ArrowRight,
+  ArrowLeft,
   ArrowUpRight,
   Sun,
   Moon,
-  Copy,
   Check,
+  Inbox,
+  ChevronRight,
+  RotateCcw,
+  Plus,
+  MailOpen,
 } from "lucide-react";
-import { useState } from "react";
-import { toast } from "sonner";
+import { useRef, useState } from "react";
 import { useTheme } from "../lib/theme";
+import { useSession } from "../lib/auth";
+import { Examples } from "./Examples";
+import "./public.css";
+import { InboxPreview } from "./InboxPreview";
+import "./landing.css";
 
 const repo = "https://github.com/tarunbtw/open-forms";
 export function Brand() {
@@ -28,266 +37,437 @@ export function ThemeButton() {
   const dark = resolved === "dark";
   return (
     <button
-      className="icon"
+      className="icon theme-toggle"
       aria-label={dark ? "Use light theme" : "Use dark theme"}
       onClick={() => setMode(dark ? "light" : "dark")}
     >
-      {dark ? <Sun /> : <Moon />}
+      {dark ? <Sun key="sun" /> : <Moon key="moon" />}
     </button>
   );
 }
 export function Header() {
+  const { data } = useSession();
   return (
-    <header className="wrap">
+    <header id="top" className="wrap site-head">
       <Brand />
-      <nav>
+      <nav aria-label="Main">
         <Link to="/docs">Docs</Link>
         <a href={repo}>
-          GitHub <ArrowUpRight size={14} />
+          GitHub <ArrowUpRight />
         </a>
       </nav>
       <div className="actions">
         <ThemeButton />
-        <Link to="/login" className="btn small">
-          Sign in
+        <Link to={data ? "/dashboard" : "/login"} className="btn small">
+          {data ? "Dashboard" : "Sign in"}
         </Link>
       </div>
     </header>
   );
 }
-export function Snippet({ code }: { code: string }) {
-  const [copied, set] = useState(false);
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(code);
-      set(true);
-      setTimeout(() => set(false), 1600);
-    } catch {
-      toast.error("Select the text to copy it manually.");
-    }
-  }
+export function Footer() {
   return (
-    <div className="snippet">
-      <pre>{code}</pre>
-      <button className="icon" onClick={copy} aria-label="Copy example">
-        {copied ? <Check /> : <Copy />}
-      </button>
-    </div>
+    <footer className="wrap">
+      <Brand />
+      <a href={repo}>
+        GitHub <ArrowUpRight />
+      </a>
+    </footer>
   );
 }
+
+const initial = [
+  { id: 2, email: "maya@example.com", time: "Yesterday", read: false },
+  { id: 1, email: "jon@example.com", time: "Monday", read: true },
+];
 function Walkthrough() {
+  const [paused, pause] = useState(false);
+  const [delivery, deliver] = useState(0);
   const [address, set] = useState("alex@example.com");
-  const [received, accept] = useState("");
+  const [messages, update] = useState(initial);
+  const [open, view] = useState<number | null>(null);
   const [error, fail] = useState(false);
+  const [sent, accept] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const back = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const current = messages.find((m) => m.id === open);
+  function inspect(id: number) {
+    update((rows) => rows.map((m) => (m.id === id ? { ...m, read: true } : m)));
+    view(id);
+    requestAnimationFrame(() => back.current?.focus({ preventScroll: true }));
+  }
+  function reset() {
+    set("alex@example.com");
+    accept(false);
+    fail(false);
+    update(initial);
+    pause(false);
+    deliver(0);
+    view(null);
+    input.current?.focus();
+  }
   return (
     <>
-      <section className="example try">
-        <div className="paper-demo">
-          <div className="split">
-            <small>Newsletter</small>
-            <img src="/favicon.svg" width="26" alt="" />
+      {" "}
+      <section className="preview" id="preview" aria-labelledby="demo-title">
+        <div className="preview-intro">
+          <h2 id="demo-title">
+            From form to <em>inbox.</em>
+          </h2>
+          <p>
+            Send a sample, then open it in the inbox. Everything stays in this
+            tab.
+          </p>
+        </div>
+        <div className="preview-pair">
+          <div className="route" aria-hidden="true">
+            <img
+              key={delivery}
+              className={delivery ? "in-flight" : ""}
+              onAnimationEnd={() => deliver(0)}
+              src="/favicon.svg"
+              width="34"
+              height="34"
+              alt=""
+            />
           </div>
           <form
+            className="paper-demo"
             noValidate
             onSubmit={(e) => {
               e.preventDefault();
+              if (paused) return;
               const result = validate([email], { email: address });
-              fail(result.status !== 201);
-              accept(String(result.body.entry?.values.email ?? ""));
+              if (!result.body.entry) {
+                fail(true);
+                accept(false);
+                input.current?.focus();
+                return;
+              }
+              const value = String(result.body.entry.values.email);
+              update((rows) => [
+                {
+                  id: rows[0]!.id + 1,
+                  email: value,
+                  time: "Just now",
+                  read: false,
+                },
+                ...rows,
+              ]);
+              fail(false);
+              if (!document.documentElement.hasAttribute("data-keyboard"))
+                deliver((n) => n + 1);
+              accept(true);
+              view(null);
             }}
           >
+            <div className="split">
+              <small>Waitlist</small>
+              <button
+                type="button"
+                className="icon"
+                title="Reset preview"
+                aria-label="Reset preview"
+                onClick={reset}
+              >
+                <RotateCcw />
+              </button>
+            </div>
             <label>
               Email address
               <input
+                ref={input}
+                aria-invalid={error}
+                aria-describedby="demo-status"
                 type="email"
+                required
+                autoComplete="off"
                 value={address}
-                onChange={(e) => set(e.target.value)}
+                onChange={(e) => {
+                  set(e.target.value);
+                  fail(false);
+                  accept(false);
+                }}
               />
             </label>
-            <button className="btn primary">
-              Try submission <ArrowRight />
+            <button className="btn primary" type="submit" disabled={paused}>
+              {paused
+                ? "Waitlist closed"
+                : sent
+                  ? "Send again"
+                  : "Join waitlist"}{" "}
+              <ArrowRight />
             </button>
-            <output aria-live="polite">
-              {error
-                ? "422 · Enter a valid email address."
-                : received
-                  ? "201 · Received " + received
-                  : "Browser preview · No email is sent."}
+            <output
+              id="demo-status"
+              aria-live="polite"
+              className={
+                paused ? "" : error ? "failure" : sent ? "success" : ""
+              }
+            >
+              {paused ? (
+                <>
+                  403 · Paused{" "}
+                  <button
+                    type="button"
+                    className="textlink"
+                    onClick={() => pause(false)}
+                  >
+                    Resume
+                  </button>
+                </>
+              ) : error ? (
+                "422 · Enter a valid email address."
+              ) : sent ? (
+                <>
+                  <Check className="feedback" />
+                  201 · Added to the inbox
+                </>
+              ) : (
+                "Try a valid or incomplete address."
+              )}
             </output>
           </form>
-        </div>
-        <div>
-          <h2>
-            Catch mistakes <em>early.</em>
-          </h2>
-          <p>
-            Require an email, check a date, or reject unexpected fields. Try
-            changing the example address to see how the schema responds.
-          </p>
-        </div>
-      </section>
-      <section className="example">
-        <div>
-          <h2>Read every reply.</h2>
-          <p>
-            Search your inbox, filter unread messages, or take the whole set
-            with you as a CSV or JSON file.
-          </p>
-          <Link className="textlink" to="/dashboard/inbox">
-            Explore the inbox <ArrowRight />
-          </Link>
-        </div>
-        <div className="paper-demo">
-          <div className="split">
-            <small>Inbox preview</small>
-            <Mail />
+          <div className="paper-demo demo-inbox" ref={list}>
+            {current ? (
+              <div className="sample-detail feedback">
+                <button
+                  className="textlink"
+                  ref={back}
+                  onClick={() => {
+                    view(null);
+                    requestAnimationFrame(() =>
+                      list.current
+                        ?.querySelector<HTMLButtonElement>(
+                          '[data-id="' + current.id + '"]',
+                        )
+                        ?.focus({ preventScroll: true }),
+                    );
+                  }}
+                >
+                  <ArrowLeft />
+                  Back to inbox
+                </button>
+                <small>Waitlist submission</small>
+                <strong>{current.email}</strong>
+                <time>{current.time}</time>
+              </div>
+            ) : (
+              <>
+                <div className="split">
+                  <small>
+                    Recent ·{" "}
+                    {messages.slice(0, 3).filter((m) => !m.read).length} unread
+                  </small>
+                  <Inbox />
+                </div>
+                {messages.slice(0, 3).map((m) => (
+                  <button
+                    type="button"
+                    key={m.id}
+                    data-id={m.id}
+                    className={
+                      "mail-preview" +
+                      (delivery && m.id === messages[0]?.id ? " arrival" : "")
+                    }
+                    onClick={() => inspect(m.id)}
+                  >
+                    <i className={m.read ? "" : "dot"} />
+                    <span>{m.email}</span>
+                    <time>{m.time}</time>
+                    <ChevronRight />
+                  </button>
+                ))}
+              </>
+            )}
           </div>
-          {[
-            received || "alex@example.com",
-            "maya@example.com",
-            "jon@example.com",
-          ].map((v, i) => (
-            <div className="mail-preview" key={i}>
-              <i className={!i ? "dot" : ""} />
-              <span>{v}</span>
-              <time>{!i ? "Just now" : i === 1 ? "Yesterday" : "Monday"}</time>
-            </div>
-          ))}
         </div>
       </section>
-      <section className="example">
-        <h2>Before you start</h2>
-        <div className="faq">
-          {[
-            [
-              "Do I need a JavaScript library?",
-              "No. A standard HTML form with a POST action works. You can also send JSON using fetch.",
-            ],
-            [
-              "Where do submissions go?",
-              "Dashboard submissions are stored in PostgreSQL. The sample above stays in your browser. Use sample data only.",
-            ],
-            [
-              "Can I use the endpoint on my live site?",
-              "The current demo is for local testing. Public deployment and self-hosting instructions are still in development.",
-            ],
-          ].map(([q, a]) => (
-            <details key={q}>
-              <summary>{q}</summary>
-              <p>{a}</p>
-            </details>
-          ))}
-        </div>
-      </section>
+      <InboxPreview
+        messages={messages}
+        paused={paused}
+        onPause={() => {
+          pause(!paused);
+          accept(false);
+          fail(false);
+        }}
+      />
     </>
   );
 }
 
+const questions = [
+  [
+    "Do I need JavaScript?",
+    "Plain HTML works. Set the method to POST and paste your endpoint into the form’s action. Use Fetch if you want to show a confirmation without leaving the page.",
+  ],
+  [
+    "What happens to invalid submissions?",
+    "The endpoint returns a 422 response with a validation error. The inbox only stores valid submissions.",
+  ],
+  [
+    "Can I take my data with me?",
+    "Download CSV or JSON from the inbox. You can export everything or just the replies that match your filters.",
+  ],
+  [
+    "Can I use this on a live site?",
+    "The development server runs on your computer. A public site needs a deployed API. Use sample data while testing locally.",
+  ],
+];
 export function LandingPage() {
+  const { data } = useSession();
   return (
     <>
       <Header />
-      <main className="wrap">
-        <section className="hero">
-          <div>
-            <h1>
-              A home for your
-              <br />
-              <em>form submissions.</em>
-            </h1>
-            <p>
-              Keep your own HTML. Point it at one endpoint to validate, collect,
-              and export responses.
-            </p>
-            <div className="actions">
-              <Link className="btn primary" to="/signup">
-                Get started <ArrowRight />
+      <main className="landing">
+        <div className="wrap">
+          <section className="hero">
+            <div>
+              <h1>
+                A home for your
+                <br />
+                <em>form submissions.</em>
+              </h1>
+              <p>
+                One endpoint for your HTML form. Validate, read, and export
+                every reply.
+              </p>
+              <div className="actions">
+                <Link
+                  className="btn primary"
+                  to={data ? "/dashboard" : "/signup"}
+                >
+                  {data ? "Open dashboard" : "Get started"} <ArrowRight />
+                </Link>
+                <a className="btn" href="#preview">
+                  Try a sample
+                </a>
+              </div>
+            </div>
+            <div className="mailbox">
+              <img
+                width="1536"
+                height="1024"
+                className="art"
+                src="/mailbox.png"
+                alt="A bluebird perched on a red mailbox full of letters among daisies"
+              />
+              <span className="butterfly" aria-hidden="true">
+                <i />
+                <i />
+              </span>
+            </div>
+          </section>
+          <section className="example connect">
+            <div>
+              <img
+                className="courier"
+                src="/courier.svg"
+                width="86"
+                height="56"
+                alt=""
+              />
+              <h2>
+                Keep your <em>HTML.</em>
+              </h2>
+              <p>
+                Define your fields, copy the endpoint, and paste it into your
+                form’s action.
+              </p>
+              <Link className="textlink" to="/docs">
+                Read the docs <ArrowRight />
               </Link>
-              <Link className="btn" to="/docs">
-                Read the docs
+            </div>
+            <Examples color />
+          </section>
+          <Walkthrough />
+          <section className="example faq-section">
+            <div>
+              <h2>Before you start</h2>
+              <Link className="textlink" to="/docs" hash="responses">
+                Response codes <ArrowRight />
+              </Link>
+            </div>
+            <div className="faq">
+              {questions.map(([question, answer]) => (
+                <details key={question} name="landing-faq">
+                  <summary>
+                    {question}
+                    <Plus />
+                  </summary>
+                  <p>{answer}</p>
+                </details>
+              ))}
+            </div>
+          </section>
+        </div>
+      </main>
+      <footer className="mail-footer">
+        <div className="wrap footer-grid">
+          <div className="footer-invite">
+            <Brand />
+            <h2>
+              Give your form <em>an address.</em>
+            </h2>
+            <div className="actions">
+              <Link
+                className="btn primary"
+                to={data ? "/dashboard/new" : "/signup"}
+              >
+                Create a form <ArrowRight />
+              </Link>
+              <Link className="btn" to="/docs" hash="local">
+                Run locally
               </Link>
             </div>
           </div>
-          <img
-            width="1536"
-            height="1024"
-            className="art"
-            src="/mailbox.png"
-            alt="A bluebird perched on a red mailbox full of letters among daisies"
-          />
-        </section>
-        <section className="example">
-          <div>
-            <h2>Start with a form.</h2>
-            <p>
-              Define the fields you expect, then set your form’s action to its
-              endpoint. Your styles and markup stay yours.
-            </p>
-            <Link className="textlink" to="/docs">
-              See how it works <ArrowRight />
+          <div className="footer-links">
+            <h3>Product</h3>
+            <a href="#preview">Try a sample</a>
+            <Link to={data ? "/dashboard" : "/login"}>
+              {data ? "Dashboard" : "Sign in"}
+            </Link>
+            <Link to="/docs" hash="inbox">
+              Inbox &amp; exports
             </Link>
           </div>
-          <Snippet
-            code={
-              '<form action="/v1/f/contact" method="post">\n  <input name="email" type="email" required />\n  <button>Subscribe</button>\n</form>'
-            }
+          <div className="footer-links">
+            <h3>Developers</h3>
+            <Link to="/docs">Quickstart</Link>
+            <Link to="/docs" hash="fields">
+              Field rules
+            </Link>
+            <Link to="/docs" hash="responses">
+              Response codes
+            </Link>
+            <Link to="/docs" hash="retries">
+              Limits &amp; retries
+            </Link>
+          </div>
+          <div className="footer-links">
+            <h3>Project</h3>
+            <a href={repo}>
+              GitHub <ArrowUpRight />
+            </a>
+            <a href={repo + "/issues"}>
+              Issues <ArrowUpRight />
+            </a>
+            <a href="#top">
+              Back to top <ArrowUp />
+            </a>
+          </div>
+        </div>
+        <div className="mail-route">
+          <img
+            src="/mail-route.jpg"
+            width="2172"
+            height="724"
+            alt=""
+            loading="lazy"
           />
-        </section>
-        <Walkthrough />
-      </main>
-      <footer className="wrap">
-        <Brand />
-        <a href={repo}>
-          Source on GitHub <ArrowUpRight />
-        </a>
+        </div>
       </footer>
-    </>
-  );
-}
-export function Docs() {
-  return (
-    <>
-      <Header />
-      <main className="reading">
-        <small>Documentation</small>
-        <h2>Your first endpoint</h2>
-        <p>
-          Use sample data only. The dashboard stores submissions in PostgreSQL.
-          Local endpoints run with the development server.
-        </p>
-        <h3>1. Define the fields</h3>
-        <p>
-          Choose <Link to="/dashboard/new">New form</Link>, enter a name and
-          select Waitlist. You’ll get a required email field. Field keys must
-          start with a letter and contain only letters, digits and underscores.
-        </p>
-        <h3>2. Create the endpoint</h3>
-        <p>
-          Choose Create endpoint. Copy the URL or a generated HTML, cURL or
-          Fetch example. The local URL works on this machine. It stays the same
-          after restarting the API.
-        </p>
-        <h3>3. Test a submission</h3>
-        <p>
-          Open Test form. Try an invalid address to see a 422 response, then
-          submit alex@example.com. Choose View inbox after the 201 response.
-        </p>
-        <h3>4. Connect your HTML</h3>
-        <p>
-          Replace the example URL below with your local endpoint. The name on
-          each input must match its field key.
-        </p>
-        <Snippet
-          code={
-            '<form action="https://forms.example.com/v1/f/contact"\n      method="post">\n  <input type="email" name="email" required />\n  <button type="submit">Join</button>\n</form>'
-          }
-        />
-        <h3>Self-hosting</h3>
-        <p>
-          Docker setup is still in development. Follow the{" "}
-          <a href={repo}>repository on GitHub</a> for updates.
-        </p>
-      </main>
     </>
   );
 }
@@ -295,13 +475,19 @@ export function Missing() {
   return (
     <>
       <Header />
-      <main className="center">
+      <main className="center missing">
+        <MailOpen />
         <small>Error 404</small>
         <h2>Wrong address.</h2>
-        <p>There’s no page at this URL.</p>
-        <Link className="btn primary" to="/">
-          Back home <ArrowRight />
-        </Link>
+        <p>This page may have moved or the link is incomplete.</p>
+        <div className="actions">
+          <Link className="btn primary" to="/">
+            Back home <ArrowRight />
+          </Link>
+          <Link className="btn" to="/docs">
+            Read the docs
+          </Link>
+        </div>
       </main>
     </>
   );

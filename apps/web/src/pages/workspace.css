@@ -707,3 +707,43 @@ html:has(.studio) {
     max-width: none;
   }
 }
+.field-count,
+.form-search [role="status"]:not(:empty) {
+  font: 12px var(--mono);
+  color: var(--muted);
+}
+.form-search [role="status"]:not(:empty) {
+  padding: 12px;
+}
+.form-search button:focus-visible,
+.form-search a:focus-visible,
+.schema-row .icon[aria-expanded="true"] {
+  background: var(--tint);
+  color: var(--ink);
+}
+.form-search button {
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.copy-field,
+.value {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+}
+.copy-field input,
+.value > div {
+  min-width: 0;
+}
+.copy-field input,
+.fill-sample {
+  margin: 0;
+}
+.value .copy,
+.copy-field .copy {
+  flex-shrink: 0;
+}
+.studio button.row:enabled:active {
+  transform: none;
+}

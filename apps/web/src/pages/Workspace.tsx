@@ -1,3 +1,4 @@
+import { CopyButton } from "./Examples";
 import { API_BASE_URL } from "../lib/config";
 import {
   Link,
@@ -121,7 +122,9 @@ function Dashboard({
   const [find, show] = useState(false);
   const [term, filter] = useState("");
   const [detail, view] = useState<Entry | null>(null);
-  const matches = useFormList(user.id, false, useDebounce(term), find);
+  const needle = useDebounce(term);
+  const matches = useFormList(user.id, false, needle, find);
+  const searching = needle !== term.trim() || matches.isPending;
   useEffect(() => {
     function handle(e: KeyboardEvent) {
       if (
@@ -296,14 +299,18 @@ function Dashboard({
             <div className="account-info">
               <strong>{user.name}</strong>
               <p>{user.email}</p>
-              <label>
-                User ID
-                <input
-                  readOnly
-                  value={user.id}
-                  onFocus={(e) => e.currentTarget.select()}
-                />
-              </label>
+              <div>
+                <label htmlFor="account-id">User ID</label>
+                <div className="copy-field">
+                  <input
+                    id="account-id"
+                    readOnly
+                    value={user.id}
+                    onFocus={(e) => e.currentTarget.select()}
+                  />
+                  <CopyButton text={user.id} label="Copy user ID" />
+                </div>
+              </div>
               <button className="btn" onClick={logout} disabled={busy}>
                 {busy ? "Signing out…" : "Sign out"}
               </button>
@@ -317,24 +324,24 @@ function Dashboard({
                 <h2>{title}</h2>
                 {selected && <Status form={selected} />}
               </div>
-              <p>
-                {archived
-                  ? "Restore a form to review it before resuming collection."
-                  : creating
-                    ? "Define your fields, then create an endpoint to test."
-                    : selected
-                      ? selected.fields.length +
-                        (selected.fields.length === 1
-                          ? " field · "
-                          : " fields · ") +
-                        selected.submissionCount +
-                        (selected.submissionCount === 1
-                          ? " submission"
-                          : " submissions")
-                      : inbox
-                        ? "Responses across all your forms."
-                        : "Activity across your forms."}
-              </p>
+              {(archived || creating || selected) && (
+                <p>
+                  {archived
+                    ? "Restore a form to review it before resuming collection."
+                    : creating
+                      ? "Define your fields, then create an endpoint to test."
+                      : selected
+                        ? selected.fields.length +
+                          (selected.fields.length === 1
+                            ? " field · "
+                            : " fields · ") +
+                          selected.submissionCount +
+                          (selected.submissionCount === 1
+                            ? " submission"
+                            : " submissions")
+                        : null}
+                </p>
+              )}
             </div>
             {!creating &&
               !archived &&
@@ -567,34 +574,76 @@ function Dashboard({
       )}
       {find && (
         <Modal title="Find a form" close={() => show(false)}>
-          <input
-            ref={(node) => {
-              if (node && !node.value)
-                requestAnimationFrame(() => node.focus());
+          <div
+            className="form-search"
+            onKeyDown={(e) => {
+              if (
+                e.nativeEvent.isComposing ||
+                e.altKey ||
+                e.metaKey ||
+                e.ctrlKey
+              )
+                return;
+              if (e.key === "Enter" && e.target instanceof HTMLInputElement) {
+                e.currentTarget
+                  .querySelector<HTMLButtonElement>("[data-match]")
+                  ?.click();
+                return;
+              }
+              if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+              const items = Array.from(
+                e.currentTarget.querySelectorAll<HTMLElement>(
+                  "input,button:enabled,a",
+                ),
+              );
+              const index = items.indexOf(e.target as HTMLElement);
+              e.preventDefault();
+              items[
+                (index + (e.key === "ArrowDown" ? 1 : -1) + items.length) %
+                  items.length
+              ]?.focus();
             }}
-            placeholder="Search forms"
-            maxLength={200}
-            value={term}
-            onChange={(e) => filter(e.target.value)}
-          />
-          <div className="mobile-links">
-            {matches.items.map((f) => (
-              <button
-                key={f.id}
-                onClick={() => {
-                  show(false);
-                  go(f, "Inbox");
-                }}
-              >
-                <FileText />
-                {f.name}
-              </button>
-            ))}
-            <More page={matches} />
-            <Link to="/dashboard/new" onClick={() => show(false)}>
-              <Plus />
-              New form
-            </Link>
+          >
+            <input
+              ref={(node) => {
+                if (node) node.autofocus = true;
+              }}
+              aria-label="Search forms"
+              placeholder="Search forms"
+              maxLength={200}
+              value={term}
+              onChange={(e) => filter(e.target.value)}
+            />
+            <div className="mobile-links">
+              <div role="status">
+                {searching
+                  ? "Searching…"
+                  : matches.isError
+                    ? "Could not load forms."
+                    : !matches.items.length
+                      ? "No forms found."
+                      : null}
+              </div>
+              {!searching &&
+                matches.items.map((f) => (
+                  <button
+                    data-match
+                    key={f.id}
+                    onClick={() => {
+                      show(false);
+                      go(f, "Inbox");
+                    }}
+                  >
+                    <FileText />
+                    {f.name}
+                  </button>
+                ))}
+              {!searching && <More page={matches} />}
+              <Link to="/dashboard/new" onClick={() => show(false)}>
+                <Plus />
+                New form
+              </Link>
+            </div>
           </div>
         </Modal>
       )}
@@ -605,8 +654,11 @@ function Dashboard({
           </time>
           {Object.entries(detail.values).map(([k, v]) => (
             <div className="value" key={k}>
-              <small>{k}</small>
-              {String(v ?? "—")}
+              <div>
+                <small>{k}</small>
+                {String(v ?? "—")}
+              </div>
+              {v != null && <CopyButton text={String(v)} label={"Copy " + k} />}
             </div>
           ))}
         </Modal>
@@ -705,7 +757,14 @@ function Feed({
             items={feed.items}
             read={read}
             test={test}
-            filtered={filtering}
+            clear={
+              filtering
+                ? () => {
+                    search("");
+                    toggle(false);
+                  }
+                : undefined
+            }
           />
           <More page={feed} />
         </>
@@ -757,8 +816,12 @@ function Responses({
   read,
   compact,
   test,
-  filtered,
-}: ResponseProps & { items: Item[]; compact?: boolean; filtered?: boolean }) {
+  clear,
+}: ResponseProps & {
+  items: Item[];
+  compact?: boolean;
+  clear?: (() => void) | undefined;
+}) {
   return (
     <>
       <section className="table-box">
@@ -791,10 +854,13 @@ function Responses({
         {!rows.length && (
           <div className="empty">
             <Inbox />
-            <p>
-              {filtered ? "No matching submissions." : "Your inbox is empty."}
-            </p>
-            {test && !filtered && (
+            <p>{clear ? "No matching submissions." : "Your inbox is empty."}</p>
+            {clear && (
+              <button className="btn" onClick={clear}>
+                Clear filters
+              </button>
+            )}
+            {test && !clear && (
               <button className="btn" onClick={test}>
                 Test form <ArrowRight />
               </button>

@@ -80,9 +80,11 @@ a {
     background-color 160ms,
     color 160ms;
 }
-button:enabled:active,
-.btn:active {
-  transform: scale(0.97);
+@media (prefers-reduced-motion: no-preference) {
+  button:enabled:active:not(:focus-visible),
+  .btn:active:not(:focus-visible) {
+    transform: scale(0.97);
+  }
 }
 svg {
   width: 17px;
@@ -216,7 +218,6 @@ h3 {
   margin: 30px 0 10px;
 }
 .textlink,
-.reading a,
 .account a {
   color: var(--accent);
 }
@@ -241,7 +242,6 @@ footer {
   padding: 30px 0;
   font-size: 14px;
 }
-.reading,
 .account,
 .center {
   width: min(600px, 89%);
@@ -291,7 +291,7 @@ textarea {
   min-height: 110px;
   resize: vertical;
 }
-fieldset button,
+fieldset > button,
 dialog form button {
   width: 100%;
   margin-top: 8px;
@@ -309,7 +309,9 @@ dialog form button {
 }
 .tabs [aria-pressed="true"] {
   color: var(--ink);
-  box-shadow: 0 1.5px var(--accent);
+  border-bottom: 2px solid var(--accent);
+  margin-bottom: -1px;
+  padding-bottom: 10px;
 }
 .tools {
   margin-bottom: 18px;
@@ -535,7 +537,11 @@ input[type="checkbox"] {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transform-origin: center;
     transition: none !important;
   }
 }
@@ -549,65 +555,6 @@ fieldset:disabled .primary {
   box-shadow: none;
   opacity: 1;
 }
-.paper-demo {
-  background: var(--surface);
-  border: 1px solid var(--rule);
-  border-radius: 13px;
-  padding: 26px;
-  box-shadow: 0 5px 15px #33221106;
-  min-width: 0;
-}
-.paper-demo .split {
-  margin-bottom: 16px;
-}
-.paper-demo output {
-  display: block;
-  color: var(--muted);
-  margin-top: 15px;
-  font: 12px/1.6 var(--mono);
-  overflow-wrap: anywhere;
-}
-.mail-preview {
-  display: grid;
-  grid-template-columns: 10px minmax(0, 1fr) auto;
-  gap: 12px;
-  align-items: center;
-  padding: 12px 0;
-}
-.mail-preview span {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.faq details {
-  padding: 14px 0;
-}
-.faq summary {
-  cursor: pointer;
-  font-weight: 500;
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-}
-.faq summary:after {
-  content: "+";
-}
-.faq details[open] summary:after {
-  content: "−";
-}
-.faq p {
-  max-width: none;
-  margin-bottom: 0;
-}
-@media (max-width: 740px) {
-  .try .paper-demo {
-    order: 1;
-  }
-  .paper-demo {
-    padding: 18px;
-  }
-}
-
 html {
   scrollbar-gutter: stable;
 }

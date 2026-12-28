@@ -7,8 +7,9 @@ import {
   Outlet,
 } from "@tanstack/react-router";
 import { Toaster } from "sonner";
-import { LandingPage, Docs, Missing } from "./pages/LandingPage";
+import { LandingPage, Missing } from "./pages/LandingPage";
 import { Account } from "./pages/AuthPages";
+const Docs = lazyRouteComponent(() => import("./pages/Guide"), "Docs");
 const Workspace = lazyRouteComponent(
   () => import("./pages/Workspace"),
   "Workspace",

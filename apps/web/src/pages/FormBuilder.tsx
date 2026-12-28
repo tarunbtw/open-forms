@@ -1,4 +1,4 @@
-import { useState, Fragment } from "react";
+import { useRef, useState, Fragment } from "react";
 import {
   SlidersHorizontal,
   ArrowRight,
@@ -33,11 +33,15 @@ export function Builder({
   save: (form: Draft) => void;
   cancel: () => void;
 }) {
+  const inputs = useRef<(HTMLInputElement | null)[]>([]);
   const [baseVersion] = useState(form?.version);
   const [name, setName] = useState(form?.name ?? "");
-  const [rows, set] = useState<Field[]>(form?.fields ?? [email]);
+  const [rows, set] = useState<Field[]>(form?.fields ?? templates.Waitlist!);
   const [expanded, expand] = useState(-1);
   const [error, fail] = useState("");
+  function focus(i: number) {
+    requestAnimationFrame(() => inputs.current[i]?.focus());
+  }
   function patch(i: number, data: Partial<Field>) {
     set(rows.map((f, j) => (j === i ? { ...f, ...data } : f)));
   }
@@ -46,6 +50,7 @@ export function Builder({
     copy.splice(i + d, 0, ...copy.splice(i, 1));
     expand(-1);
     set(copy);
+    focus(i + d);
   }
   return (
     <form
@@ -88,6 +93,7 @@ export function Builder({
                 onClick={() => {
                   expand(-1);
                   set(fields);
+                  focus(0);
                   fail("");
                 }}
               >
@@ -98,10 +104,14 @@ export function Builder({
         )}
       </div>
       <div className="panel">
-        <h3>Schema</h3>
+        <div className="split">
+          <h3>Schema</h3>
+          <span className="field-count" aria-live="polite">
+            {rows.length} {rows.length === 1 ? "field" : "fields"}
+          </span>
+        </div>
         <p>
-          Match each key to the <code>name</code> in your HTML. Unknown fields
-          are rejected.
+          Match each key to an input’s <code>name</code>.
         </p>
         <div className="schema-head">
           <span>Field key</span>
@@ -112,6 +122,9 @@ export function Builder({
           <Fragment key={i}>
             <div className="schema-row">
               <input
+                ref={(node) => {
+                  inputs.current[i] = node;
+                }}
                 aria-label={"Field key " + (i + 1)}
                 placeholder="field_name"
                 required
@@ -237,9 +250,11 @@ export function Builder({
         <button
           type="button"
           className="btn small"
-          onClick={() =>
-            set([...rows, { name: "", type: "text", required: false }])
-          }
+          disabled={rows.length >= 100}
+          onClick={() => {
+            set([...rows, { name: "", type: "text", required: false }]);
+            focus(rows.length);
+          }}
         >
           <Plus />
           Add field

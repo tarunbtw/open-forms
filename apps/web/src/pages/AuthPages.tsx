@@ -7,6 +7,7 @@ import {
   signOut,
   useAccountSession,
 } from "../lib/auth";
+import { Eye, EyeOff, MailCheck } from "lucide-react";
 import { Header } from "./LandingPage";
 
 type Mode = "signup" | "login" | "forgot" | "verify" | "reset";
@@ -25,6 +26,58 @@ const labels = {
   reset: "Update password",
 };
 
+function Password({
+  login = false,
+  confirm = false,
+}: {
+  login?: boolean;
+  confirm?: boolean;
+}) {
+  const [shown, reveal] = useState(false);
+  const id = confirm ? "confirm" : "password";
+  const label = confirm
+    ? "Confirm password"
+    : login
+      ? "Password"
+      : "New password";
+  return (
+    <div className="password">
+      <div className="split">
+        <label htmlFor={id}>{label}</label>
+        {login && <Link to="/forgot-password">Forgot password?</Link>}
+      </div>
+      <div className="password-input">
+        <input
+          id={id}
+          required
+          type={shown ? "text" : "password"}
+          name={id}
+          autoComplete={login ? "current-password" : "new-password"}
+          minLength={login ? 1 : 12}
+          maxLength={128}
+          placeholder={
+            login
+              ? "Your password"
+              : confirm
+                ? "Repeat your password"
+                : "At least 12 characters"
+          }
+        />
+        <button
+          className="icon"
+          aria-label={
+            (shown ? "Hide " : "Show ") +
+            (confirm ? "confirmation" : "password")
+          }
+          type="button"
+          onClick={() => reveal(!shown)}
+        >
+          {shown ? <EyeOff /> : <Eye />}
+        </button>
+      </div>
+    </div>
+  );
+}
 export function Account({ mode }: { mode: Mode }) {
   const session = useAccountSession();
   const [token, clearToken] = useState(() =>
@@ -177,6 +230,9 @@ export function Account({ mode }: { mode: Mode }) {
     <>
       <Header />
       <main className="account">
+        {(waiting || emailed || confirm || done) && (
+          <MailCheck className="mail-state feedback" aria-hidden />
+        )}
         <h2>
           {done
             ? "Password updated"
@@ -192,7 +248,7 @@ export function Account({ mode }: { mode: Mode }) {
         </h2>
         {done ? (
           <p>
-            Your sessions have been signed out. Sign in with your new password.
+            You’re signed out on all devices. Use your new password to sign in.
           </p>
         ) : expiredReset ? (
           <p>
@@ -219,17 +275,15 @@ export function Account({ mode }: { mode: Mode }) {
           <>
             {waiting ? (
               <p role="status">
-                Verify {address} to continue. Verification links expire in one
-                hour.
+                Confirm <strong>{address}</strong> to continue. The link expires
+                in one hour.
               </p>
             ) : confirm ? (
               <p>Confirm your email address to open your dashboard.</p>
             ) : verify ? (
-              <p>
-                Enter your account email to request a new verification link.
-              </p>
+              <p>Enter your email for a new verification link.</p>
             ) : forgot ? (
-              <p>Enter your account email to receive a password reset link.</p>
+              <p>We’ll email you a link that works for 15 minutes.</p>
             ) : null}
             <form onSubmit={submit}>
               <fieldset disabled={busy || session.isPending}>
@@ -260,40 +314,16 @@ export function Account({ mode }: { mode: Mode }) {
                         />
                       </label>
                     )}
-                    {!verify && !forgot && (
-                      <label>
-                        {reset ? "New password" : "Password"}
-                        <input
-                          required
-                          name="password"
-                          type="password"
-                          autoComplete={
-                            login ? "current-password" : "new-password"
-                          }
-                          minLength={login ? 1 : 12}
-                          maxLength={128}
-                          placeholder={
-                            login ? "Your password" : "At least 12 characters"
-                          }
-                        />
-                      </label>
-                    )}
-                    {reset && (
-                      <label>
-                        Confirm password
-                        <input
-                          required
-                          type="password"
-                          name="confirm"
-                          autoComplete="new-password"
-                          maxLength={128}
-                        />
-                      </label>
-                    )}
+                    {!verify && !forgot && <Password login={login} />}
+                    {reset && <Password confirm />}
                   </>
                 )}
                 {error && <p role="alert">{error}</p>}
-                <button className="btn primary" disabled={seconds > 0}>
+                <button
+                  className="btn primary"
+                  aria-busy={busy}
+                  disabled={seconds > 0}
+                >
                   {busy
                     ? "Please wait…"
                     : seconds
@@ -303,11 +333,6 @@ export function Account({ mode }: { mode: Mode }) {
               </fieldset>
             </form>
           </>
-        )}
-        {login && !waiting && (
-          <p>
-            <Link to="/forgot-password">Forgot password?</Link>
-          </p>
         )}
         {session.needsVerification && waiting ? (
           <button
