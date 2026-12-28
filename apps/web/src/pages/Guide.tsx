@@ -269,6 +269,13 @@ const response = await send();`}
           <section id="account">
             <h2>Account access</h2>
             <p>
+              If Google sign-in is available, new users can choose{" "}
+              <strong>Continue with Google</strong>. Already have a password?
+              Sign in and verify your email first. Open <strong>Account</strong>
+              , choose <strong>Link Google</strong> and select the same email
+              address. Both sign-in methods open your existing dashboard.
+            </p>
+            <p>
               Verification links expire after one hour.{" "}
               <Link to="/verify-email">Request a new link</Link> if yours has
               expired. For local development, check Mailpit.

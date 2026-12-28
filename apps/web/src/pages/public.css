@@ -573,3 +573,21 @@ html[data-keyboard] * {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 13%, transparent);
 }
+.account .google-entry {
+  margin-top: 24px;
+}
+.google-entry .btn {
+  width: 100%;
+  color: var(--ink);
+}
+.google-entry > span {
+  display: block;
+  text-align: center;
+  margin: 18px auto 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.google-entry [role="alert"] {
+  color: var(--accent);
+  font-size: 14px;
+}

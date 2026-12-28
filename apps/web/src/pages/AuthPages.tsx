@@ -1,3 +1,4 @@
+import { GoogleButton, googleError } from "./GoogleButton";
 import { Link, Navigate } from "@tanstack/react-router";
 import { useState, useEffect, type FormEvent } from "react";
 import {
@@ -90,7 +91,7 @@ export function Account({ mode }: { mode: Mode }) {
     return () => window.removeEventListener("hashchange", reload);
   }, [mode]);
   const [busy, setBusy] = useState(false);
-  const [error, fail] = useState("");
+  const [error, fail] = useState(() => (mode === "login" ? googleError() : ""));
   const [sent, setSent] = useState("");
   const [done, finish] = useState(false);
   const [invalid, expire] = useState(false);
@@ -285,6 +286,9 @@ export function Account({ mode }: { mode: Mode }) {
             ) : forgot ? (
               <p>We’ll email you a link that works for 15 minutes.</p>
             ) : null}
+            {(login || signup) && !waiting && (
+              <GoogleButton disabled={busy || session.isPending} />
+            )}
             <form onSubmit={submit}>
               <fieldset disabled={busy || session.isPending}>
                 {!waiting && !confirm && (

@@ -1,3 +1,7 @@
+import { eq, and } from "drizzle-orm";
+import { account } from "./db/schema";
+import { googleOptions } from "./google";
+import { isIP } from "node:net";
 import { HTTPException } from "hono/http-exception";
 import { detail, overview, inboxPage, formPage } from "./modules/pages";
 import { exportEntries } from "./modules/exports";
@@ -29,10 +33,11 @@ export function createApp(
   baseURL = "http://127.0.0.1:" + port,
   limit = submissionLimiter(),
   mail = smtp(),
+  google = googleOptions(),
 ) {
   const app = new Hono<{
     Bindings: HttpBindings;
-    Variables: { userId: string };
+    Variables: { userId: string; address: string };
   }>();
   const dashboardOrigins = [origin];
   const dashboard = new URL(origin);
@@ -41,7 +46,21 @@ export function createApp(
       dashboard.hostname === "localhost" ? "127.0.0.1" : "localhost";
     dashboardOrigins.push(dashboard.origin);
   }
-  const auth = createAuth(db, dashboardOrigins, baseURL, mail);
+  const auth = createAuth(db, dashboardOrigins, baseURL, mail, google);
+  const publicHost = new URL(baseURL);
+  const hosted = publicHost.protocol === "https:";
+  const hosts = hosted
+    ? [publicHost.host]
+    : ["127.0.0.1:" + port, "localhost:" + port];
+  app.use("*", async (c, next) => {
+    const address = hosted
+      ? c.req.header("x-real-ip")
+      : c.env.incoming.socket.remoteAddress;
+    if (!address || !isIP(address))
+      return c.json({ error: "Missing proxy client address" }, 400);
+    c.set("address", address);
+    await next();
+  });
   const cooldowns = new Map<string, number>();
   app.onError((error, c) => {
     if (error instanceof HTTPException)
@@ -64,10 +83,7 @@ export function createApp(
   app.post("/v1/f/:publicId", async (c, next) => {
     const id = c.req.param("publicId");
     const valid = /^frm_[A-Za-z0-9_-]{20}$/.test(id);
-    const retryAfter = limit(
-      c.env.incoming.socket.remoteAddress ?? "unknown",
-      valid ? id : "invalid",
-    );
+    const retryAfter = limit(c.get("address"), valid ? id : "invalid");
     if (retryAfter) {
       c.header("Retry-After", String(retryAfter));
       return c.json({ error: "Too many submissions", retryAfter }, 429);
@@ -98,7 +114,7 @@ export function createApp(
     const host = c.req.header("host");
     const source = c.req.header("origin");
     if (
-      !["127.0.0.1:" + port, "localhost:" + port].includes(host ?? "") ||
+      !hosts.includes(host ?? "") ||
       (source && !dashboardOrigins.includes(source)) ||
       (c.req.method !== "GET" && !source)
     )
@@ -107,12 +123,76 @@ export function createApp(
     await next();
   });
   app.get("/api/auth/config", (c) =>
-    c.json({ requireEmailVerification: mail.required }),
+    c.json({
+      requireEmailVerification: mail.required,
+      googleEnabled: !!google,
+      appOrigin: origin,
+    }),
   );
   app.on(["GET", "POST"], "/api/auth/*", async (c) => {
+    const link = c.req.path === "/api/auth/link-social";
+    const social = link || c.req.path === "/api/auth/sign-in/social";
+    if (google && social && c.req.method === "POST") {
+      if (c.req.header("origin") !== origin)
+        return c.json({ error: "Use the configured app URL" }, 403);
+      const req = c.req.raw;
+      if (
+        !/^application\/json(?:;|$)/i.test(
+          req.headers.get("content-type") ?? "",
+        )
+      )
+        return c.json({ error: "Expected JSON" }, 415);
+      const body = await req.json().catch(() => null);
+      if (
+        !z
+          .object({ provider: z.literal("google") })
+          .strict()
+          .safeParse(body).success
+      )
+        return c.json({ error: "Invalid Google request" }, 400);
+      if (link) {
+        const session = await auth.api.getSession({ headers: req.headers });
+        if (!session?.user.emailVerified)
+          return c.json({ error: "Verify your email before linking" }, 403);
+        const [existing] = await db
+          .select({ id: account.id })
+          .from(account)
+          .where(
+            and(
+              eq(account.userId, session.user.id),
+              eq(account.providerId, "google"),
+            ),
+          )
+          .limit(1);
+        if (existing) return c.json({ error: "Google already connected" }, 409);
+      }
+      const headers = new Headers(req.headers);
+      headers.delete("content-length");
+      headers.set("x-open-forms-ip", c.get("address"));
+      return auth.handler(
+        new Request(req.url, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            provider: "google",
+            disableRedirect: true,
+            callbackURL:
+              origin + (link ? "/dashboard?google=linked" : "/dashboard"),
+            errorCallbackURL:
+              origin + (link ? "/dashboard?google=failed" : "/login"),
+          }),
+        }),
+      );
+    }
     const allowed =
       c.req.method === "GET"
-        ? ["/api/auth/get-session", "/api/auth/verify-email"]
+        ? [
+            "/api/auth/get-session",
+            "/api/auth/verify-email",
+            ...(google
+              ? ["/api/auth/callback/google", "/api/auth/list-accounts"]
+              : []),
+          ]
         : [
             "/api/auth/sign-up/email",
             "/api/auth/sign-in/email",
@@ -162,10 +242,7 @@ export function createApp(
         if (!until && cooldowns.size < 10000) cooldowns.set(key, now + 60000);
       }
     }
-    req.headers.set(
-      "x-open-forms-ip",
-      c.env.incoming.socket.remoteAddress ?? "127.0.0.1",
-    );
+    req.headers.set("x-open-forms-ip", c.get("address"));
     return auth.handler(req);
   });
   app.use("/api/*", async (c, next) => {

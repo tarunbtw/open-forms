@@ -1,3 +1,4 @@
+import type { googleOptions } from "./google";
 import { eq } from "drizzle-orm";
 import { mailer, type MailOptions } from "./mail";
 import { betterAuth } from "better-auth";
@@ -5,11 +6,20 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import type { Database } from "./db/client";
 import { user, session, account, verification } from "./db/schema";
 
+const noTokens = {
+  accessToken: null,
+  refreshToken: null,
+  idToken: null,
+  accessTokenExpiresAt: null,
+  refreshTokenExpiresAt: null,
+};
+
 export function createAuth(
   db: Database,
   trustedOrigins: string[],
   baseURL: string,
   mail: MailOptions,
+  google: ReturnType<typeof googleOptions>,
 ) {
   const secret = process.env.BETTER_AUTH_SECRET;
   if (!secret || secret.length < 32)
@@ -19,6 +29,31 @@ export function createAuth(
     baseURL,
     secret,
     trustedOrigins,
+    socialProviders: google ? { google } : {},
+    onAPIError: { errorURL: trustedOrigins[0] + "/login" },
+    account: {
+      accountLinking: {
+        enabled: true,
+        disableImplicitLinking: true,
+        allowDifferentEmails: false,
+      },
+      updateAccountOnSignIn: false,
+    },
+    databaseHooks: {
+      account: {
+        create: {
+          async before(data) {
+            if (data.providerId !== "google") return;
+            return { data: { ...data, ...noTokens } };
+          },
+        },
+        update: {
+          async before(data) {
+            return { data: { ...data, ...noTokens } };
+          },
+        },
+      },
+    },
     database: drizzleAdapter(db, {
       provider: "pg",
       schema: { user, session, account, verification },

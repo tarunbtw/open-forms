@@ -1,6 +1,6 @@
 # open-forms
 
-A local form backend with a React dashboard, a Node.js API and PostgreSQL. Use sample data only. This development build uses Better Auth with email and password. Keep it on loopback.
+A form backend with a React dashboard, a Node.js API and PostgreSQL. Better Auth supports email and password with optional Google sign-in. Use sample data for local development.
 
 ## Setup
 
@@ -24,6 +24,19 @@ An optional Git-ignored `apps/api/.env.local` overrides the database URL for loc
 - For external delivery, configure SMTP and a permitted sender in `apps/api/.env`. Use STARTTLS on 587 or implicit TLS on 465. Links open the configured `APP_URL`. Check the API logs if delivery fails. A private installation can explicitly set `REQUIRE_EMAIL_VERIFICATION=false` to skip verification. Password recovery still requires SMTP.
 - Forms created before accounts were added keep their public endpoints and submissions. They stay outside all dashboards until the database operator runs `npm run forms:assign -- <public-form-id> <user-id>` from the repository root. Use the `frm_...` part of the endpoint and the ID shown under Account. The command only accepts an unassigned form.
 - To handle browser requests outside Vite, route `/api` to the API on the frontend origin. The server currently supports local development only.
+
+### Google sign-in
+
+1. Create a **Web application** client in [Google Auth Platform](https://console.cloud.google.com/auth/clients). Use a separate client for each deployment. Only the basic OpenID, email and profile scopes are requested.
+2. For local use, register `http://127.0.0.1:3000/api/auth/callback/google` as an authorized redirect URI. Open the app at `http://127.0.0.1:5173`. Keep the hostname identical so the browser sends the OAuth state cookie.
+3. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `apps/api/.env` or the server secret store. Run `npm run db:migrate` and restart the API. Leaving both empty hides the Google controls and disables the routes. A partial pair fails startup.
+4. New users can choose **Continue with Google**. Existing users must sign in with their password, verify their email, then choose **Account → Link Google** and select the same verified address. One Google identity can belong to one user. Linking preserves existing forms, submissions and password access. The app discards provider tokens.
+
+### HTTPS deployments
+
+Run the dashboard and API behind one HTTPS origin. For example, set `APP_URL` and `BETTER_AUTH_URL` to `https://forms.example.org` without a trailing slash. Set `VITE_API_URL` to this origin before building the web app. Register `https://forms.example.org/api/auth/callback/google` with that installation’s Google client. Self-hosters supply their own keys or leave Google disabled.
+
+Serve `apps/web/dist` with an SPA fallback. Proxy `/api/*` and `/v1/*` to the loopback Node process on the same host. Preserve the public Host, cookies, and query strings. Overwrite X-Real-IP with the actual client IP and strip untrusted forwarding headers. Never expose the backend directly. Avoid logging callback query strings. Set `NODE_ENV=production`, use a unique Better Auth secret, and configure SMTP for real mail. Run migrations before starting with `npm start -w apps/api`.
 
 ## Data flow
 
@@ -57,7 +70,7 @@ Pause and resume are repeatable. Invalid transitions and stale rotations return 
 ## Submission limits and retries
 
 - The API accepts up to 20 attempts per IP and form, 60 per IP across forms, and 120 per form across IPs in a rolling 60-second window. An admitted attempt counts even if validation fails or a key is replayed. A blocked POST returns 429 with `Retry-After` in seconds. Wait at least that long before retrying.
-- Limits use the socket address and ignore forwarding headers. Counters live in one Node process, reset on restart and are capped at 30,000 active buckets. At capacity, new buckets receive 429 until space opens. Configure trusted proxy handling before deploying behind a proxy.
+- Local limits use the socket address. HTTPS deployments use the reverse proxy’s X-Real-IP header. Counters live in one Node process, reset on restart and are capped at 30,000 active buckets. At capacity, new buckets receive 429 until space opens.
 - For each logical submission, generate a fresh random UUID and send it as `Idempotency-Key`. Reuse it with identical fields after a timeout, lost response, 429 or transient server error. The header is optional. Without it each valid POST creates a row, including plain HTML form posts.
 - Keys are case-sensitive, 1–128 characters from `A-Z a-z 0-9 . _ : -`. Invalid keys return 400. Only successful submissions reserve a key. PostgreSQL keeps the key unique within the form for the lifetime of the submission.
 - A retry returns the original 201 receipt and `Idempotency-Replayed: true`, even after a schema edit. Changed fields return 409. Comparison uses parsed fields before schema conversion, ignoring object key order and retaining value types and array order.

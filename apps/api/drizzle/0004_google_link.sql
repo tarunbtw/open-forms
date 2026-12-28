@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "one_google_per_user_idx" ON "open_forms"."accounts" USING btree ("user_id") WHERE "open_forms"."accounts"."provider_id" = 'google';
