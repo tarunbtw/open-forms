@@ -81,7 +81,7 @@ function Contents() {
 export function Docs() {
   return (
     <>
-      <Header />
+      <Header title="Documentation" />
       <main className="guide wrap">
         <Contents />
         <div className="guide-body">
@@ -304,6 +304,16 @@ const response = await send();`}
           </section>
           <section id="local">
             <h2>Run locally</h2>
+            <p>
+              For a local Docker setup, follow the{" "}
+              <a href="https://github.com/tarunbtw/open-forms#run-locally-with-docker-compose">
+                Compose guide
+              </a>
+              . It includes PostgreSQL and Mailpit. Keep the test inbox private.
+              Before collecting real replies, read the{" "}
+              <Link to="/security">self-hosting checklist</Link>.
+            </p>
+            <h3>Using npm</h3>
             <p>
               Start with Node.js 22.12 or later, npm, PostgreSQL and Mailpit.
               From the repository root, install dependencies and copy the

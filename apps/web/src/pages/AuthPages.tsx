@@ -381,6 +381,12 @@ export function Account({ mode }: { mode: Mode }) {
             </Link>
           </p>
         )}
+        {(login || signup) && !waiting && (
+          <div className="account-policies">
+            <Link to="/terms">Terms of use</Link>
+            <Link to="/privacy">Privacy policy</Link>
+          </div>
+        )}
       </main>
     </>
   );

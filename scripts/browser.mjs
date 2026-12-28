@@ -62,6 +62,36 @@ try {
     page.getByRole("button", { name, exact: true }).click();
   const visible = (text) =>
     page.getByText(text, { exact: true }).first().waitFor();
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.goto(origin + "/unknown-page");
+  await visible("404");
+  await page.getByRole("link", { name: "Back home" }).click();
+  await page.waitForURL(origin + "/");
+  for (const [name, title] of [
+    ["About", "About open-forms"],
+    ["Terms", "Terms of use"],
+    ["Privacy", "Privacy policy"],
+    ["Security", "Security"],
+    ["MIT license", "MIT license"],
+  ]) {
+    await page
+      .locator("footer")
+      .getByRole("link", { name, exact: true })
+      .click();
+    await page
+      .getByRole("heading", { level: 1, name: title, exact: true })
+      .waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    assert.equal(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - innerWidth,
+      ),
+      0,
+      title,
+    );
+  }
+  await page.getByText(/Copyright \(c\) 2026/).waitFor();
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(origin + "/dashboard");
   await page.waitForURL(origin + "/login");
   await page.goto(origin + "/signup");

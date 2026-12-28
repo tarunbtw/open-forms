@@ -13,9 +13,8 @@ import {
   ChevronRight,
   RotateCcw,
   Plus,
-  MailOpen,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTheme } from "../lib/theme";
 import { useSession } from "../lib/auth";
 import { Examples } from "./Examples";
@@ -23,7 +22,7 @@ import "./public.css";
 import { InboxPreview } from "./InboxPreview";
 import "./landing.css";
 
-const repo = "https://github.com/tarunbtw/open-forms";
+export const repo = "https://github.com/tarunbtw/open-forms";
 export function Brand() {
   return (
     <Link className="brand" to="/">
@@ -45,7 +44,15 @@ export function ThemeButton() {
     </button>
   );
 }
-export function Header() {
+export function Header({ title }: { title?: string } = {}) {
+  useEffect(() => {
+    if (!title) return;
+    const original = document.title;
+    document.title = title + " · open-forms";
+    return () => {
+      document.title = original;
+    };
+  }, [title]);
   const { data } = useSession();
   return (
     <header id="top" className="wrap site-head">
@@ -65,13 +72,85 @@ export function Header() {
     </header>
   );
 }
-export function Footer() {
+export function Footer({ illustrated = false }: { illustrated?: boolean }) {
+  const { data } = useSession();
   return (
-    <footer className="wrap">
-      <Brand />
-      <a href={repo}>
-        GitHub <ArrowUpRight />
-      </a>
+    <footer className="mail-footer">
+      <div className="wrap footer-grid">
+        <div className="footer-invite">
+          <Brand />
+          <h2>
+            Give your form <em>an address.</em>
+          </h2>
+          <div className="actions">
+            <Link
+              className="btn primary"
+              to={data ? "/dashboard/new" : "/signup"}
+            >
+              Create a form <ArrowRight />
+            </Link>
+            <Link className="btn" to="/docs" hash="local">
+              Run locally
+            </Link>
+          </div>
+        </div>
+        <div className="footer-links">
+          <h3>Product</h3>
+          <Link to="/" hash="preview">
+            Try a sample
+          </Link>
+          <Link to={data ? "/dashboard" : "/login"}>
+            {data ? "Dashboard" : "Sign in"}
+          </Link>
+          <Link to="/docs" hash="inbox">
+            Inbox &amp; exports
+          </Link>
+        </div>
+        <div className="footer-links">
+          <h3>Developers</h3>
+          <Link to="/docs">Quickstart</Link>
+          <Link to="/docs" hash="fields">
+            Field rules
+          </Link>
+          <Link to="/docs" hash="responses">
+            Response codes
+          </Link>
+          <Link to="/docs" hash="retries">
+            Limits &amp; retries
+          </Link>
+        </div>
+        <div className="footer-links">
+          <h3>Project</h3>
+          <Link to="/about">About</Link>
+          <a href={repo}>
+            GitHub <ArrowUpRight />
+          </a>
+          <a href={repo + "/issues"}>
+            Issues <ArrowUpRight />
+          </a>
+          <Link to="/license">MIT license</Link>
+        </div>
+        <div className="footer-links">
+          <h3>Policies</h3>
+          <Link to="/privacy">Privacy</Link>
+          <Link to="/terms">Terms</Link>
+          <Link to="/security">Security</Link>
+          <a href="#top">
+            Back to top <ArrowUp />
+          </a>
+        </div>
+      </div>
+      {illustrated && (
+        <div className="mail-route">
+          <img
+            src="/mail-route.jpg"
+            width="2172"
+            height="724"
+            alt=""
+            loading="lazy"
+          />
+        </div>
+      )}
     </footer>
   );
 }
@@ -311,6 +390,10 @@ const questions = [
     "Download CSV or JSON from the inbox. You can export everything or just the replies that match your filters.",
   ],
   [
+    "Can I host open-forms myself?",
+    "Yes. The code is available under the MIT license. Run it locally with Docker Compose or deploy it on your own infrastructure. You choose where replies are stored and who can access the database.",
+  ],
+  [
     "Can I use this on a live site?",
     "The development server runs on your computer. A public site needs a deployed API. Use sample data while testing locally.",
   ],
@@ -330,8 +413,8 @@ export function LandingPage() {
                 <em>form submissions.</em>
               </h1>
               <p>
-                One endpoint for your HTML form. Validate, read, and export
-                every reply.
+                An open-source backend for HTML forms. Validate, read and export
+                replies from one inbox.
               </p>
               <div className="actions">
                 <Link
@@ -388,6 +471,9 @@ export function LandingPage() {
               <Link className="textlink" to="/docs" hash="responses">
                 Response codes <ArrowRight />
               </Link>
+              <Link className="textlink safety-link" to="/security">
+                Self-hosting safeguards <ArrowRight />
+              </Link>
             </div>
             <div className="faq">
               {questions.map(([question, answer]) => (
@@ -403,83 +489,25 @@ export function LandingPage() {
           </section>
         </div>
       </main>
-      <footer className="mail-footer">
-        <div className="wrap footer-grid">
-          <div className="footer-invite">
-            <Brand />
-            <h2>
-              Give your form <em>an address.</em>
-            </h2>
-            <div className="actions">
-              <Link
-                className="btn primary"
-                to={data ? "/dashboard/new" : "/signup"}
-              >
-                Create a form <ArrowRight />
-              </Link>
-              <Link className="btn" to="/docs" hash="local">
-                Run locally
-              </Link>
-            </div>
-          </div>
-          <div className="footer-links">
-            <h3>Product</h3>
-            <a href="#preview">Try a sample</a>
-            <Link to={data ? "/dashboard" : "/login"}>
-              {data ? "Dashboard" : "Sign in"}
-            </Link>
-            <Link to="/docs" hash="inbox">
-              Inbox &amp; exports
-            </Link>
-          </div>
-          <div className="footer-links">
-            <h3>Developers</h3>
-            <Link to="/docs">Quickstart</Link>
-            <Link to="/docs" hash="fields">
-              Field rules
-            </Link>
-            <Link to="/docs" hash="responses">
-              Response codes
-            </Link>
-            <Link to="/docs" hash="retries">
-              Limits &amp; retries
-            </Link>
-          </div>
-          <div className="footer-links">
-            <h3>Project</h3>
-            <a href={repo}>
-              GitHub <ArrowUpRight />
-            </a>
-            <a href={repo + "/issues"}>
-              Issues <ArrowUpRight />
-            </a>
-            <a href="#top">
-              Back to top <ArrowUp />
-            </a>
-          </div>
-        </div>
-        <div className="mail-route">
-          <img
-            src="/mail-route.jpg"
-            width="2172"
-            height="724"
-            alt=""
-            loading="lazy"
-          />
-        </div>
-      </footer>
+      <Footer illustrated />
     </>
   );
 }
 export function Missing() {
   return (
     <>
-      <Header />
-      <main className="center missing">
-        <MailOpen />
-        <small>Error 404</small>
-        <h2>Wrong address.</h2>
-        <p>This page may have moved or the link is incomplete.</p>
+      <Header title="Page not found (404)" />
+      <main className="wrap missing">
+        <div className="lost-letter">
+          <img src="/courier.svg" width="129" height="84" alt="" />
+          <span aria-label="Error 404">404</span>
+        </div>
+        <h1>
+          Wrong <em>address.</em>
+        </h1>
+        <p>
+          We couldn’t find this page. Check the link or start again from home.
+        </p>
         <div className="actions">
           <Link className="btn primary" to="/">
             Back home <ArrowRight />
@@ -489,6 +517,7 @@ export function Missing() {
           </Link>
         </div>
       </main>
+      <Footer />
     </>
   );
 }

@@ -10,6 +10,9 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@fontsource-variable/geist": "^6.0.1",
+    "@fontsource-variable/geist-mono": "^6.0.1",
+    "@fontsource-variable/source-serif-4": "^6.0.1",
     "@open-forms/shared": "*",
     "@tanstack/react-query": "^5.87.1",
     "@tanstack/react-router": "^1.131.34",
@@ -25,5 +28,6 @@
     "@vitejs/plugin-react": "^5.0.2",
     "typescript": "^5.8.3",
     "vite": "^8.4.6"
-  }
+  },
+  "license": "MIT"
 }

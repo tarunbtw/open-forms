@@ -9,6 +9,7 @@ import {
 import { Toaster } from "sonner";
 import { LandingPage, Missing } from "./pages/LandingPage";
 import { Account } from "./pages/AuthPages";
+const Project = lazyRouteComponent(() => import("./pages/Project"), "Project");
 const Docs = lazyRouteComponent(() => import("./pages/Guide"), "Docs");
 const Workspace = lazyRouteComponent(
   () => import("./pages/Workspace"),
@@ -30,6 +31,12 @@ function page<T extends string>(path: T, component: RouteComponent) {
 const tree = root.addChildren([
   page("/", LandingPage),
   page("/docs", Docs),
+  page("/about", Project),
+  page("/terms", Project),
+  page("/privacy", Project),
+  page("/security", Project),
+  page("/license", Project),
+
   page("/demo", Workspace),
   page("/login", () => <Account mode="login" />),
   page("/signup", () => <Account mode="signup" />),

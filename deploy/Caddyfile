@@ -3,15 +3,20 @@
 }
 
 :8080 {
+	root * /srv
 	@backend path /api/* /v1/*
+	@page path_regexp ^/(about|terms|privacy|security|license|docs|demo|login|signup|verify-email|forgot-password|reset-password|dashboard(/(new|archived|inbox|forms(/[^/]+)?))?)/?$
 	handle @backend {
 		reverse_proxy 127.0.0.1:3000 {
 			header_up Host 127.0.0.1:3000
 		}
 	}
 	handle {
-		root * /srv
-		try_files {path} /index.html
+		rewrite @page /index.html
+		file_server
+	}
+	handle_errors 404 {
+		rewrite * /index.html
 		file_server
 	}
 }
