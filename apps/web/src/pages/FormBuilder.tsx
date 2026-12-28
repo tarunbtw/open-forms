@@ -83,7 +83,7 @@ export function Builder({
         </label>
         {!form && (
           <div className="presets">
-            Start with{" "}
+            <span>Start with</span>
             {Object.entries(templates).map(([t, fields]) => (
               <button
                 className="btn small"

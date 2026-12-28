@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 228" role="img" aria-labelledby="title">
+  <title id="title">open-forms request flow</title>
+  <rect width="920" height="228" rx="16" fill="#faf8f2"/>
+  <g fill="#fffefa" stroke="#35312c" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M31 24 Q113 21 198 24 L199 89 Q122 87 30 90 Z"/>
+    <path d="M30 138 Q112 140 199 137 L198 204 Q116 202 31 204 Z"/>
+    <path d="M298 78 L444 76 446 152 Q370 150 299 152 Z"/>
+    <path fill="#fbe5d7" stroke="#b64125" d="M510 76 Q598 78 691 75 L690 151 508 153 Z"/>
+    <path d="M755 83 V148 C756 170 889 169 889 147 V83 M755 83 C755 61 889 61 889 83 S755 104 755 83Z"/>
+    <path fill="none" d="M207 56 Q246 56 248 92 L248 114 H288 M206 171 Q248 172 248 137 L248 114 M278 107 L288 114 277 121 M454 114 L499 113 489 106 M499 113 L489 120 M700 113 L745 115 735 107 M745 115 L735 122"/>
+  </g>
+  <g font-family="Chalkboard SE, Comic Sans MS, sans-serif" text-anchor="middle" font-size="20" fill="#282621">
+    <text x="115" y="52">html form</text>
+    <text x="115" y="166">dashboard</text>
+    <text x="372" y="108">proxy</text>
+    <text x="600" y="108" fill="#9f331b">node api</text>
+    <text x="822" y="134">postgresql</text>
+    <g font-size="15" fill="#635e55">
+      <text x="115" y="74">public writes</text>
+      <text x="115" y="188">owner session</text>
+      <text x="372" y="133">pages or caddy</text>
+      <text x="600" y="133">hono + better auth</text>
+    </g>
+  </g>
+</svg>

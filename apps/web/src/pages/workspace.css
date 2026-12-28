@@ -33,6 +33,7 @@
 }
 .rail a:not(.brand, .icon),
 .mobile-links > a,
+.mobile-links .bottom-links a,
 .mobile-links button,
 .form-links a {
   width: 100%;
@@ -68,7 +69,7 @@
   border-top: 1px solid var(--rule);
   padding-top: 12px;
 }
-.bottom-links svg:last-child {
+.bottom-links svg + svg {
   margin-left: auto;
   width: 14px;
 }
@@ -431,11 +432,8 @@ kbd {
   .title .btn {
     padding: 0 11px;
   }
-  .stats,
-  .test-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     row-gap: 20px;
   }
   .stats > div:nth-child(3) {
@@ -473,7 +471,12 @@ kbd {
     padding: 16px;
   }
   .presets {
-    gap: 6px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .presets span {
+    grid-column: 1 / -1;
   }
   .presets .btn {
     padding: 0 8px;
@@ -482,8 +485,8 @@ kbd {
     display: none;
   }
   .schema-row {
-    grid-template-columns: 1fr 43%;
-    gap: 9px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 44%);
+    gap: 6px 9px;
     margin-top: 18px;
     padding-top: 16px;
     border-top: 1px solid var(--rule);
@@ -493,10 +496,16 @@ kbd {
     font-size: 13px;
   }
   .schema-row label {
+    grid-area: 2 / 1;
+    justify-self: start;
+    min-height: 44px;
     justify-content: start;
   }
   .schema-row .actions {
+    grid-column: 1 / -1;
+    grid-row: 2;
     justify-self: end;
+    gap: 0;
   }
 }
 .schema-row .actions {
@@ -520,12 +529,6 @@ kbd {
   color: var(--accent);
 }
 @media (max-width: 700px) {
-  .schema-row {
-    grid-template-columns: minmax(0, 1fr) minmax(139px, 44%);
-  }
-  .schema-row .actions {
-    gap: 1px;
-  }
   .address {
     font-size: 12px;
     gap: 7px;
@@ -659,7 +662,8 @@ html:has(.studio) {
     background: var(--tint);
   }
 }
-.collection-note {
+.board .collection-note {
+  margin-bottom: 18px;
   background: var(--tint);
   padding: 12px 16px;
   border-radius: 8px;
@@ -678,9 +682,12 @@ html:has(.studio) {
   flex-shrink: 0;
 }
 @media (max-width: 560px) {
-  .title:has(.form-title .form-status) {
+  .title:has(.form-status.archived) {
     flex-direction: column;
     align-items: stretch;
+  }
+  .title {
+    align-items: flex-start;
   }
   .title > .actions {
     justify-content: flex-end;
@@ -695,6 +702,8 @@ html:has(.studio) {
   margin-right: auto;
 }
 .export-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
   margin-top: 16px;
 }
 @media (max-width: 540px) {
@@ -774,4 +783,107 @@ html:has(.studio) {
 }
 .delete-panel p {
   margin-bottom: 8px;
+}
+@media (max-width: 900px) {
+  .studio .btn,
+  .studio .icon,
+  .action-list button,
+  .finder,
+  .mobile-links a:not(.icon),
+  .mobile-links button,
+  .studio dialog .textlink {
+    min-height: 44px;
+  }
+  .studio .icon,
+  .form-actions > button {
+    width: 44px;
+  }
+  .stage header {
+    padding-inline: max(6px, calc(4% - 12px));
+    gap: 4px;
+  }
+  .stage header .actions {
+    gap: 0;
+  }
+  .studio .json,
+  .account-info input {
+    font-size: 16px;
+  }
+  .account-info > .btn {
+    margin-top: 18px;
+    width: 100%;
+  }
+  .account-info .delete-entry {
+    margin: 6px auto 0;
+  }
+  .mobile-links .bottom-links {
+    margin-top: 12px;
+    padding-top: 8px;
+  }
+  .mobile-links .split {
+    margin: 4px 0 4px 12px;
+  }
+  .mobile-links .form-links {
+    overflow: visible;
+  }
+  .studio .confirm-buttons {
+    flex-wrap: wrap;
+  }
+  .studio .confirm-buttons .btn {
+    flex: 1 0 auto;
+  }
+  .studio .action-list {
+    width: min(236px, 91vw);
+  }
+}
+@media (max-width: 700px) {
+  .dark .studio .finder {
+    background: transparent;
+  }
+  .studio .schema-row .icon {
+    width: clamp(35px, 10.4vw, 44px);
+  }
+  .limits label {
+    flex: 1;
+    min-width: 0;
+  }
+  .board > .tabs {
+    gap: 0;
+    justify-content: space-between;
+  }
+  .inbox-tools .search {
+    padding-inline: 10px;
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    min-height: 44px;
+  }
+  .studio .row {
+    grid-template-columns: 9px minmax(0, 1fr) auto;
+  }
+  .studio .row span:empty {
+    display: none;
+  }
+  .section-head a,
+  .fill-sample {
+    min-height: 44px;
+  }
+  .section-head {
+    margin: 20px 0 8px;
+  }
+  .title .btn {
+    flex-shrink: 0;
+  }
+}
+@media (max-width: 360px) {
+  .studio .schema-row .icon {
+    width: 32px;
+  }
+  .studio .schema-row select,
+  .studio .schema-row input {
+    padding-inline: 7px;
+  }
+  .stats span {
+    gap: 5px;
+    font-size: 12px;
+  }
 }

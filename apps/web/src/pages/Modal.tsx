@@ -13,7 +13,20 @@ export function Modal({
   useEffect(() => {
     const d = ref.current!;
     d.showModal();
-    return () => d.close();
+    const viewport = window.visualViewport;
+    function fit() {
+      if (!viewport) return;
+      d.style.setProperty("--visible-height", viewport.height + "px");
+      d.style.setProperty("--visible-top", viewport.offsetTop + "px");
+    }
+    fit();
+    viewport?.addEventListener("resize", fit);
+    viewport?.addEventListener("scroll", fit);
+    return () => {
+      viewport?.removeEventListener("resize", fit);
+      viewport?.removeEventListener("scroll", fit);
+      d.close();
+    };
   }, []);
   return (
     <dialog

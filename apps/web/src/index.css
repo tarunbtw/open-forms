@@ -542,11 +542,6 @@ input[type="checkbox"] {
   .row svg {
     display: none;
   }
-  input,
-  textarea,
-  select {
-    font-size: 16px;
-  }
   .snippet pre {
     font-size: 12px;
   }
@@ -588,6 +583,7 @@ fieldset:disabled .primary {
   opacity: 1;
 }
 html {
+  -webkit-text-size-adjust: 100%;
   scrollbar-gutter: stable;
 }
 html:has(dialog[open]) {
@@ -606,4 +602,55 @@ dialog {
 }
 .account [role="alert"] {
   color: var(--accent);
+}
+@media (max-width: 900px), (pointer: coarse) {
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+  select {
+    min-height: 46px;
+  }
+  dialog {
+    --visible-height: 100dvh;
+    --visible-top: 0px;
+    top: var(--visible-top);
+    bottom: calc(100dvh - var(--visible-top) - var(--visible-height));
+    width: min(420px, 100% - 28px);
+    max-width: none;
+    max-height: calc(var(--visible-height) - 32px);
+    overflow-y: auto;
+    scroll-padding-block: 68px 16px;
+  }
+  dialog article {
+    padding: 0 18px 18px;
+  }
+  dialog article > .split:first-child {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    margin: 0 -18px 14px;
+    padding: 9px 8px 9px 18px;
+    border-bottom: 1px solid var(--rule);
+    background: var(--panel, var(--paper));
+  }
+  dialog article > .split .icon:focus-visible {
+    outline-offset: -4px;
+  }
+  dialog article > .split h3 {
+    font-size: 18px;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+  .site-head .icon,
+  .password-input .icon {
+    min-height: 44px;
+    min-width: 40px;
+  }
+  .site-head .btn,
+  .site-head nav a,
+  .account .btn {
+    min-height: 44px;
+  }
 }

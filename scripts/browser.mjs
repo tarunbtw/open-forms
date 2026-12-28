@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer } from "node:http";
 import { getRequestListener } from "@hono/node-server";
-import { chromium } from "playwright";
+import { chromium, webkit, devices } from "playwright";
 import { createServer as vite } from "vite";
 import { createApp } from "../apps/api/src/app.ts";
 import { connect } from "../apps/api/src/db/client.ts";
@@ -55,10 +55,39 @@ try {
     server: { host, port: 5175, strictPort: true },
   });
   await web.listen();
-  browser = await chromium.launch();
-  const page = await browser.newPage({ reducedMotion: "reduce" });
+  const mobile = process.env.BROWSER === "webkit";
+  browser = await (mobile ? webkit : chromium).launch();
+  const page = await browser.newPage({
+    ...(mobile ? devices["iPhone 13"] : {}),
+    reducedMotion: "reduce",
+  });
   page.setDefaultTimeout(10000);
   await page.route("https://**/*", (route) => route.abort());
+  const horizontalOverflow = () =>
+    page.evaluate(() => {
+      const root = document.documentElement;
+      return root.scrollWidth - root.clientWidth;
+    });
+  const checkDialog = async (name) => {
+    const dialog = page.getByRole("dialog", { name, exact: true });
+    await dialog.waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    assert.ok(
+      await dialog.evaluate((el) => {
+        const rect = el.getBoundingClientRect();
+        return (
+          rect.top >= 0 &&
+          rect.bottom <= innerHeight &&
+          el.scrollWidth === el.clientWidth &&
+          [...el.querySelectorAll("button,a,input,select")].every((control) => {
+            const box = control.getBoundingClientRect();
+            return box.left >= rect.left && box.right <= rect.right;
+          })
+        );
+      }),
+      name,
+    );
+  };
   const click = (name) =>
     page.getByRole("button", { name, exact: true }).click();
   const visible = (text) =>
@@ -68,6 +97,12 @@ try {
   await visible("404");
   await page.getByRole("link", { name: "Back home" }).click();
   await page.waitForURL(origin + "/");
+  await page.locator(".hero").waitFor();
+  assert.equal(await horizontalOverflow(), 0, "Home");
+  await page.goto(origin + "/docs");
+  await page.locator(".guide-index select").waitFor();
+  assert.equal(await horizontalOverflow(), 0, "Docs");
+  await page.goto(origin + "/");
   for (const [name, title] of [
     ["About", "About open-forms"],
     ["Terms", "Terms of use"],
@@ -83,16 +118,12 @@ try {
       .getByRole("heading", { level: 1, name: title, exact: true })
       .waitFor();
     await page.evaluate(() => document.fonts.ready);
-    assert.equal(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth - innerWidth,
-      ),
-      0,
-      title,
-    );
+    assert.equal(await horizontalOverflow(), 0, title);
   }
   await page.getByText(/Copyright \(c\) 2026/).waitFor();
-  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.setViewportSize(
+    mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 },
+  );
   await page.goto(origin + "/dashboard");
   await page.waitForURL(origin + "/login");
   await page.goto(origin + "/signup");
@@ -109,8 +140,12 @@ try {
   await page.goto(verification);
   await click("Verify email");
   await page.waitForURL(origin + "/dashboard");
+  await page.locator(".board").waitFor();
   await page.goto(origin + "/dashboard/new");
   await page.getByPlaceholder("e.g. Newsletter signup").fill("Waitlist test");
+  await click("Contact");
+  await click("Validation rules 1");
+  assert.equal(await horizontalOverflow(), 0, "Schema editor");
   await click("Waitlist");
   await click("Create endpoint");
   const endpoint = await page.locator(".address code").innerText();
@@ -125,13 +160,17 @@ try {
   await click("View inbox");
   await visible("alex@example.com");
   await page.setViewportSize({ width: 390, height: 844 });
-  assert.equal(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth - innerWidth,
-    ),
-    0,
-  );
+  assert.equal(await horizontalOverflow(), 0);
+  await page.getByText("alex@example.com", { exact: true }).first().click();
+  await checkDialog("Submission");
+  await click("Close");
+  await click("Form actions");
+  await click("Regenerate endpoint");
+  await checkDialog("Regenerate endpoint?");
+  await click("Close");
+  await page.setViewportSize({ width: 320, height: 568 });
   await click("Export");
+  await checkDialog("Export submissions");
   const download = page.waitForEvent("download");
   await page.getByText("Download JSON").click();
   const entries = JSON.parse(
@@ -142,18 +181,31 @@ try {
   await page.goto(origin + "/dashboard");
   await visible("Forms: 1/1 · Submissions this month: 1/1");
   await page.getByText(/Monthly submission limit reached/).waitFor();
-  assert.equal(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth - innerWidth,
-    ),
-    0,
-  );
+  assert.equal(await horizontalOverflow(), 0);
   await page.goto(origin + "/dashboard/new");
   await page.getByText(/Form limit reached/).waitFor();
-  await page.setViewportSize({ width: 1280, height: 800 });
+  await click("Open navigation");
+  await checkDialog("Workspace");
+  const links = page.locator("dialog .bottom-links a");
+  assert.ok(
+    await links.evaluateAll(
+      ([archive, docs]) =>
+        archive.getBoundingClientRect().bottom <=
+        docs.getBoundingClientRect().top,
+    ),
+    "Navigation links must have separate rows",
+  );
+  await click("Close");
+  await click("Find a form");
+  await checkDialog("Find a form");
+  await click("Close");
   await click("Account");
+  await checkDialog("Account");
   await click("Delete account");
+  await page.setViewportSize({ width: 844, height: 390 });
+  await checkDialog("Delete account?");
   await page.locator("dialog input[type=password]").fill(password);
+  if (!mobile) await page.setViewportSize({ width: 1280, height: 800 });
   await click("Verify password");
   await page.locator("dialog input:not([type=password])").fill("DELETE");
   await click("Delete permanently");

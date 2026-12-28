@@ -280,7 +280,8 @@
     gap: 0;
   }
   .route {
-    position: static;
+    position: relative;
+    inset: auto;
     grid-row: 2;
     justify-self: center;
     transform: none;
@@ -288,9 +289,10 @@
     height: 64px;
   }
   .route:before {
+    inset: 0;
+    margin: auto;
     height: 100%;
     width: 2px;
-    height: 64px;
     background-size: 2px 8px;
   }
   .landing .demo-inbox {

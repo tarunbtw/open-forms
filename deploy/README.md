@@ -1,6 +1,6 @@
 # render and cloudflare pages
 
-use one public https origin without a trailing slash. keep previews isolated from production secrets and data. the [self-hosted setup](../README.md#https-deployments) keeps node on loopback and needs no pages function or proxy secret.
+use one public https origin without a trailing slash. keep previews isolated from production secrets and data. the [self-hosted setup](../docs/setup.md#https-deployments) keeps node on loopback and needs no pages function or proxy secret.
 
 1. reserve the pages hostname. use the repository root for both services and node 24. generate two independent secrets with `openssl rand -hex 32`. store values in provider settings only.
 2. create a dedicated postgres database. use the direct neon connection with tls. from `apps/api`, run `node --import tsx src/db/migrate.ts` with the production `DATABASE_URL` in the environment after installing dependencies. run migrations once before each release.
@@ -8,7 +8,7 @@ use one public https origin without a trailing slash. keep previews isolated fro
 4. configure [pages settings](pages.env.example) for production. use `npm run build:web` and output `apps/web/dist`. keep the root `functions` directory. store `PROXY_SECRET` as an encrypted function binding. redeploy after changing settings.
 5. register the public pages origin followed by `/api/auth/callback/google` for google sign-in. verify signup, email delivery, sessions, submissions and exports before opening registration.
 
-render uses brevo over https by default. configure a verified sender, set the api key in render secrets and keep email verification enabled. [resend](../README.md#mail-providers) is also supported. test verification and recovery with real inboxes before opening registration.
+render uses brevo over https by default. configure a verified sender, set the api key in render secrets and keep email verification enabled. [resend](../docs/setup.md#mail-providers) is also supported. test verification and recovery with real inboxes before opening registration.
 
 ## checks
 
