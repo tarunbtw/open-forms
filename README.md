@@ -89,6 +89,8 @@ Run `npm run db:migrate` before starting the updated API. The migration adds ses
 ## Checks
 
 - `npm test` runs unit tests.
+- For the Chromium smoke test, run `npx playwright install chromium`, then `TEST_DATABASE_URL='postgres://user:password@127.0.0.1:5432/open_forms_test' npm run test:browser`. Use a migrated disposable local database. The script starts its own API and dashboard on port 5175, captures verification mail in memory, and deletes its test account. It checks signup, a real submission, mobile inbox, JSON export and account deletion.
+- GitHub Actions runs the build, unit tests, database suite including the large inbox, and Chromium on pushes and pull requests. It uses an isolated PostgreSQL service and requires no project secrets.
 - `npm run test:db` exercises the API against the configured development database after migration. It starts an HTTP server, tests two accounts and their forms, then removes the test data.
 - `MAILPIT_TEST=1 npm run test:db` sends the test emails through local Mailpit, reads the captured links and removes the generated messages. The default suite captures mail in memory. Neither test mode uses external SMTP credentials.
 - `LARGE_INBOX=1 npm run test:db` also checks pagination and concurrent exports with 100,000 generated entries. Use a disposable development database on `127.0.0.1`.
