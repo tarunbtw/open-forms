@@ -134,7 +134,7 @@ export function DeleteAccount({
   const [busy, wait] = useState(false);
   const [error, fail] = useState(() =>
     new URLSearchParams(location.search).get("deletion") === "failed"
-      ? "Google verification failed. Choose the Google account linked to this profile."
+      ? "Google verification failed. Choose the Google account you signed up with."
       : "",
   );
   const { data, isError, refetch } = useQuery({
@@ -269,8 +269,8 @@ export function DeleteAccount({
                 )}
                 {!data.password && !data.google && (
                   <p>
-                    Google sign-in is disabled. Use password recovery to set a
-                    password first.
+                    Google sign-in is disabled. Ask the administrator to enable
+                    it to verify your identity.
                   </p>
                 )}
                 <button className="textlink" disabled={busy} onClick={cancel}>

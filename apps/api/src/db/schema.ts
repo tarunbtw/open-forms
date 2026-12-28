@@ -1,4 +1,3 @@
-import { sql } from "drizzle-orm";
 import {
   pgSchema,
   boolean,
@@ -76,11 +75,8 @@ export const account = schema.table(
     updatedAt: updated(),
   },
   (t) => [
-    index("accounts_user_idx").on(t.userId),
+    uniqueIndex("account_user_unique_idx").on(t.userId),
     uniqueIndex("account_identity_idx").on(t.providerId, t.accountId),
-    uniqueIndex("one_google_per_user_idx")
-      .on(t.userId)
-      .where(sql`${t.providerId} = 'google'`),
   ],
 );
 export const verification = schema.table(

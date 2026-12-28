@@ -30,7 +30,9 @@ An optional Git-ignored `apps/api/.env.local` overrides the database URL for loc
 1. Create a **Web application** client in [Google Auth Platform](https://console.cloud.google.com/auth/clients). Use a separate client for each deployment. Only the basic OpenID, email and profile scopes are requested.
 2. For local use, register `http://127.0.0.1:3000/api/auth/callback/google` as an authorized redirect URI. Open the app at `http://127.0.0.1:5173`. Keep the hostname identical so the browser sends the OAuth state cookie.
 3. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `apps/api/.env` or the server secret store. Run `npm run db:migrate` and restart the API. Leaving both empty hides the Google controls and disables the routes. A partial pair fails startup.
-4. New users can choose **Continue with Google**. Existing users must sign in with their password, verify their email, then choose **Account → Link Google** and select the same verified address. One Google identity can belong to one user. Linking preserves existing forms, submissions and password access. The app discards provider tokens.
+4. Each email uses one method. **Continue with Google** creates a Google account on first use and signs it in on later visits. Password accounts use email and password. Google accounts cannot add a password through recovery. Keep Google enabled while there are Google users.
+
+Duplicate signup and wrong-method errors reveal whether an email is registered. Recovery responses stay generic. The migration refuses to proceed if a previous installation has multiple sign-in methods for one user. Resolve those accounts with their owners before upgrading.
 
 ### HTTPS deployments
 
@@ -73,8 +75,8 @@ Run `npm run db:migrate` before starting the updated API. The migration adds ses
 
 - In **Archived**, open the form and choose **Delete form**. The owner must confirm the exact name. The API checks the archive timestamp under a row lock, so a restored or re-archived form needs fresh confirmation.
 - **Account → Delete account** shows all forms and submissions. Download the JSON export before continuing. For a complete final snapshot, pause active forms first and wait for the download to finish.
-- Verify with your password or the linked Google identity. Google uses the existing callback URI with a separate state, PKCE, nonce and verified subject check. It cannot create or link an account during this flow. A Google-only installation needs its Google credentials enabled or working email recovery.
-- Type `DELETE` and confirm within five minutes. An authorization works once in its original session. Deletion revokes every session, removes linked identities and active recovery records and invalidates the endpoints. It leaves the external Google account untouched. Existing downloads and database backups follow their own retention policies.
+- Verify with your password or the original Google identity. Google uses the existing callback URI with a separate state, PKCE, nonce and verified subject check. It cannot create or link an account during this flow. Google accounts require Google to be enabled for deletion.
+- Type `DELETE` and confirm within five minutes. An authorization works once in its original session. Deletion revokes every session, removes the sign-in identity and active recovery records and invalidates the endpoints. It leaves the external Google account untouched. Existing downloads and database backups follow their own retention policies.
 
 ## Submission limits and retries
 

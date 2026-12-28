@@ -1,3 +1,4 @@
+import { createAuth } from "../src/auth";
 import { removeAccount } from "../src/modules/deletion";
 import { generateKeyPair, exportJWK, SignJWT } from "jose";
 import { createHash } from "node:crypto";
@@ -172,29 +173,26 @@ const post = (data: unknown) =>
     body: JSON.stringify(data),
   });
 const inbox = () => entriesFor(id);
+let app: ReturnType<typeof createApp>;
 beforeAll(async () => {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address();
   if (!address || typeof address === "string") throw Error("No test server");
   base = "http://127.0.0.1:" + address.port;
-  server.on(
-    "request",
-    getRequestListener(
-      createApp(
-        db,
-        origin,
-        address.port,
-        undefined,
-        submissionLimiter({}, () => now),
-        mail,
-        googleOptions({
-          GOOGLE_CLIENT_ID: "test-client",
-          GOOGLE_CLIENT_SECRET: "test-secret",
-        }),
-      ).fetch,
-    ),
+  app = createApp(
+    db,
+    origin,
+    address.port,
+    undefined,
+    submissionLimiter({}, () => now),
+    mail,
+    googleOptions({
+      GOOGLE_CLIENT_ID: "test-client",
+      GOOGLE_CLIENT_SECRET: "test-secret",
+    }),
   );
+  server.on("request", getRequestListener(app.fetch));
   headers.cookie = await register(accounts[0]!);
   bob = await register(accounts[1]!);
   const response = await api("", "POST", { name, fields: [email] });
@@ -312,7 +310,7 @@ test("concurrent schema edits preserve prior submissions and the public URL", as
   expect(rows[0]?.values.score).toBe(4);
 });
 
-test("Google sign-in, explicit linking and identity isolation", async () => {
+test("Google sign-in, single-provider enforcement and deletion", async () => {
   const { privateKey, publicKey } = await generateKeyPair("RS256");
   const jwk = await exportJWK(publicKey);
   const original = globalThis.fetch;
@@ -362,12 +360,8 @@ test("Google sign-in, explicit linking and identity isolation", async () => {
         scope: "openid email profile",
       });
     });
-  async function start(cookie = "") {
-    const response = await auth(
-      cookie ? "link-social" : "sign-in/social",
-      provider,
-      cookie,
-    );
+  async function start() {
+    const response = await auth("sign-in/social", provider);
     expect(response.status).toBe(200);
     const url = new URL((await response.json()).url);
     expect(url.origin).toBe("https://accounts.google.com");
@@ -390,7 +384,7 @@ test("Google sign-in, explicit linking and identity isolation", async () => {
           query,
         {
           redirect: "manual",
-          headers: { cookie: [cookie, stateCookie].filter(Boolean).join("; ") },
+          headers: { cookie: stateCookie },
         },
       );
       expect(result.status).toBe(302);
@@ -407,7 +401,18 @@ test("Google sign-in, explicit linking and identity isolation", async () => {
     };
   }
   try {
-    expect((await auth("link-social", provider)).status).toBe(403);
+    expect((await auth("link-social", provider, headers.cookie)).status).toBe(
+      404,
+    );
+    expect((await request("/api/auth/list-accounts", { headers })).status).toBe(
+      404,
+    );
+    const duplicate = await auth("sign-up/email", {
+      ...alice,
+      email: alice.email.toUpperCase(),
+    });
+    expect(duplicate.status).toBe(409);
+    expect(await duplicate.json()).toMatchObject({ code: "EMAIL_IN_USE" });
     expect(
       (
         await auth("sign-in/social", {
@@ -420,49 +425,13 @@ test("Google sign-in, explicit linking and identity isolation", async () => {
       "access_denied",
     );
     expect((await (await start())()).error).toBe("account_not_linked");
-    expect((await (await start(bob))()).error).toBe("email_does_not_match");
-    claims.email_verified = false;
-    expect((await (await start(headers.cookie))()).error).toBe(
-      "GOOGLE_EMAIL_UNVERIFIED",
-    );
-    claims.email_verified = true;
-    const temp = await cookieFor(
-      await auth("sign-in/email", {
-        email: alice.email,
-        password: alice.password,
-      }),
-    );
-    const expired = await start(temp);
-    await auth("sign-out", {}, temp);
-    expect((await expired()).error).toBe("unable_to_link_account");
-    const linked = await start(headers.cookie);
-    expect((await linked()).url).toBe(origin + "/dashboard?google=linked");
-    expect((await linked()).error).toBeTruthy();
-    expect((await auth("link-social", provider, headers.cookie)).status).toBe(
-      409,
-    );
-    const login = await (await start())();
-    expect(login.url).toBe(origin + "/dashboard");
-    expect((await api("/" + id, "GET", undefined, login.cookie)).status).toBe(
-      200,
-    );
-    expect((await api("/" + id, "GET", undefined, bob)).status).toBe(404);
-    const stored = await pool.query(
-      "select * from open_forms.accounts where provider_id='google' and account_id=$1",
-      [sub],
-    );
-    expect(stored.rows).toHaveLength(1);
-    expect(stored.rows[0]).toMatchObject({
-      access_token: null,
-      id_token: null,
-      refresh_token: null,
-    });
-    const list = await request("/api/auth/list-accounts", { headers });
+    expect((await api("/" + id)).status).toBe(200);
     expect(
-      (await list.json())
-        .map((a: { providerId: string }) => a.providerId)
-        .sort(),
-    ).toEqual(["credential", "google"]);
+      (await manage(headers.cookie, "/reauthenticate/google", "POST", {}))
+        .status,
+    ).toBe(403);
+    claims.email_verified = false;
+    expect((await (await start())()).error).toBe("GOOGLE_EMAIL_UNVERIFIED");
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Date.now() + 61000);
     claims = { email: fresh, sub: crypto.randomUUID(), email_verified: true };
@@ -473,6 +442,102 @@ test("Google sign-in, explicit linking and identity isolation", async () => {
     );
     expect((await (await start())()).url).toBe(origin + "/dashboard");
     const current = signup.cookie;
+    const stored = await pool.query(
+      "select user_id,access_token,refresh_token,id_token from open_forms.accounts where provider_id='google' and account_id=$1",
+      [claims.sub],
+    );
+    expect(stored.rows).toHaveLength(1);
+    const uid = stored.rows[0].user_id;
+    expect(stored.rows[0]).toMatchObject({
+      access_token: null,
+      id_token: null,
+      refresh_token: null,
+    });
+    const attemptFromOtherClient = (
+      path: string,
+      data: unknown,
+      serverApp = app,
+    ) =>
+      serverApp.request(
+        base + "/api/auth/" + path,
+        {
+          method: "POST",
+          headers: {
+            origin,
+            host: new URL(base).host,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify(data),
+        },
+        { incoming: { socket: { remoteAddress: "192.0.2.44" } } } as Parameters<
+          typeof app.request
+        >[2],
+      );
+    const credentials = { ...alice, email: fresh.toUpperCase() };
+    expect(
+      (await attemptFromOtherClient("sign-up/email", credentials)).status,
+    ).toBe(409);
+    const wrongMethod = await attemptFromOtherClient(
+      "sign-in/email",
+      credentials,
+    );
+    expect(wrongMethod.status).toBe(403);
+    expect(await wrongMethod.json()).toMatchObject({ code: "GOOGLE_REQUIRED" });
+    const emailOnly = createApp(
+      db,
+      origin,
+      Number(new URL(base).port),
+      undefined,
+      undefined,
+      mail,
+      null,
+    );
+    const disabled = await attemptFromOtherClient(
+      "sign-in/email",
+      credentials,
+      emailOnly,
+    );
+    expect(disabled.status).toBe(403);
+    expect(await disabled.json()).toMatchObject({ code: "GOOGLE_DISABLED" });
+    const recovery = await attemptFromOtherClient("request-password-reset", {
+      email: fresh,
+    });
+    expect(recovery.status).toBe(200);
+    expect(await recovery.json()).toMatchObject({ status: true });
+    expect(
+      (
+        await pool.query(
+          "select 1 from open_forms.verifications where value=$1",
+          [uid],
+        )
+      ).rowCount,
+    ).toBe(0);
+    expect(captured.some((m) => m.to === fresh)).toBe(false);
+    const legacy = crypto.randomUUID();
+    const context = await createAuth(db, [origin], base, mail, null).$context;
+    await context.internalAdapter.createVerificationValue({
+      identifier: "reset-password:" + legacy,
+      value: uid,
+      expiresAt: new Date(Date.now() + 600000),
+    });
+    expect(
+      (
+        await attemptFromOtherClient("reset-password", {
+          token: legacy,
+          newPassword: crypto.randomUUID(),
+        })
+      ).status,
+    ).toBe(400);
+    expect((await api("", "GET", undefined, current)).status).toBe(200);
+    await expect(
+      pool.query(
+        "insert into open_forms.accounts (id,user_id,provider_id,account_id) values ($1,$2,'credential',$2)",
+        [crypto.randomUUID(), uid],
+      ),
+    ).rejects.toMatchObject({
+      code: "23505",
+      constraint: "account_user_unique_idx",
+    });
     const begin = async () => {
       const start = await manage(current, "/reauthenticate/google", "POST", {});
       expect(start.status).toBe(200);

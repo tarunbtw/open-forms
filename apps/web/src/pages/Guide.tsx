@@ -277,11 +277,10 @@ const response = await send();`}
           <section id="account">
             <h2>Account access</h2>
             <p>
-              If Google sign-in is available, new users can choose{" "}
-              <strong>Continue with Google</strong>. Already have a password?
-              Sign in and verify your email first. Open <strong>Account</strong>
-              , choose <strong>Link Google</strong> and select the same email
-              address. Both sign-in methods open your existing dashboard.
+              Use the method you chose at signup. Each email has one sign-in
+              method. If you chose <strong>Continue with Google</strong>, use
+              Google every time. Only password accounts can request a reset
+              link.
             </p>
             <p>
               Verification links expire after one hour.{" "}
@@ -298,7 +297,7 @@ const response = await send();`}
               To delete your account, open{" "}
               <strong>Account → Delete account</strong>. Download all
               submissions, including archived replies, before you continue.
-              Verify with your password or linked Google account, then type{" "}
+              Verify with your password or original Google account, then type{" "}
               <code>DELETE</code> within five minutes. This removes every form
               and ends all sessions. Your Google account is unaffected.
             </p>

@@ -1,3 +1,4 @@
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import type { googleOptions } from "./google";
 import { eq } from "drizzle-orm";
 import { mailer, type MailOptions } from "./mail";
@@ -32,14 +33,65 @@ export function createAuth(
     socialProviders: google ? { google } : {},
     onAPIError: { errorURL: trustedOrigins[0] + "/login" },
     account: {
-      accountLinking: {
-        enabled: true,
-        disableImplicitLinking: true,
-        allowDifferentEmails: false,
-      },
+      accountLinking: { enabled: false },
       updateAccountOnSignIn: false,
     },
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === "/reset-password") {
+          const token = ctx.body?.token || ctx.query?.token;
+          if (typeof token !== "string") return;
+          const reset = await ctx.context.internalAdapter.findVerificationValue(
+            "reset-password:" + token,
+          );
+          if (
+            reset &&
+            !(await ctx.context.internalAdapter.findCredentialAccount(
+              reset.value,
+            ))
+          )
+            throw new APIError("BAD_REQUEST", {
+              code: "INVALID_TOKEN",
+              message: "Invalid reset link.",
+            });
+          return;
+        }
+        if (ctx.path !== "/sign-up/email" && ctx.path !== "/sign-in/email")
+          return;
+        const email = ctx.body?.email;
+        if (typeof email !== "string" || email.length > 320) return;
+        const existing = await ctx.context.internalAdapter.findUserByEmail(
+          email.trim().toLowerCase(),
+          { includeAccounts: true },
+        );
+        if (!existing) return;
+        if (ctx.path === "/sign-up/email")
+          throw new APIError("CONFLICT", {
+            code: "EMAIL_IN_USE",
+            message: "Email already in use. Please sign in.",
+          });
+        if (existing.accounts.some((a) => a.providerId === "google"))
+          throw new APIError("FORBIDDEN", {
+            code: google ? "GOOGLE_REQUIRED" : "GOOGLE_DISABLED",
+            message: google
+              ? "This account uses Google. Continue with Google."
+              : "Ask the administrator to enable Google sign-in.",
+          });
+      }),
+    },
     databaseHooks: {
+      verification: {
+        create: {
+          async before(data, ctx) {
+            if (ctx?.path !== "/request-password-reset") return;
+            const [method] = await db
+              .select({ provider: account.providerId })
+              .from(account)
+              .where(eq(account.userId, data.value));
+            if (method?.provider !== "credential") return false;
+          },
+        },
+      },
       account: {
         create: {
           async before(data) {

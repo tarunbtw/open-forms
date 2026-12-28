@@ -7,8 +7,8 @@ import {
   removeForm,
   deletionSummary,
 } from "./modules/deletion";
-import { eq, and } from "drizzle-orm";
-import { account, deletionChecks } from "./db/schema";
+import { eq } from "drizzle-orm";
+import { deletionChecks } from "./db/schema";
 import { googleOptions } from "./google";
 import { isIP } from "node:net";
 import { HTTPException } from "hono/http-exception";
@@ -171,8 +171,7 @@ export function createApp(
     return c.redirect(origin + "/dashboard?deletion=confirm");
   });
   app.on(["GET", "POST"], "/api/auth/*", async (c) => {
-    const link = c.req.path === "/api/auth/link-social";
-    const social = link || c.req.path === "/api/auth/sign-in/social";
+    const social = c.req.path === "/api/auth/sign-in/social";
     if (google && social && c.req.method === "POST") {
       if (c.req.header("origin") !== origin)
         return c.json({ error: "Use the configured app URL" }, 403);
@@ -191,22 +190,6 @@ export function createApp(
           .safeParse(body).success
       )
         return c.json({ error: "Invalid Google request" }, 400);
-      if (link) {
-        const session = await auth.api.getSession({ headers: req.headers });
-        if (!session?.user.emailVerified)
-          return c.json({ error: "Verify your email before linking" }, 403);
-        const [existing] = await db
-          .select({ id: account.id })
-          .from(account)
-          .where(
-            and(
-              eq(account.userId, session.user.id),
-              eq(account.providerId, "google"),
-            ),
-          )
-          .limit(1);
-        if (existing) return c.json({ error: "Google already connected" }, 409);
-      }
       const headers = new Headers(req.headers);
       headers.delete("content-length");
       headers.set("x-open-forms-ip", c.get("address"));
@@ -217,10 +200,8 @@ export function createApp(
           body: JSON.stringify({
             provider: "google",
             disableRedirect: true,
-            callbackURL:
-              origin + (link ? "/dashboard?google=linked" : "/dashboard"),
-            errorCallbackURL:
-              origin + (link ? "/dashboard?google=failed" : "/login"),
+            callbackURL: origin + "/dashboard",
+            errorCallbackURL: origin + "/login",
           }),
         }),
       );
@@ -230,9 +211,7 @@ export function createApp(
         ? [
             "/api/auth/get-session",
             "/api/auth/verify-email",
-            ...(google
-              ? ["/api/auth/callback/google", "/api/auth/list-accounts"]
-              : []),
+            ...(google ? ["/api/auth/callback/google"] : []),
           ]
         : [
             "/api/auth/sign-up/email",
@@ -246,6 +225,7 @@ export function createApp(
     const req = c.req.raw;
     const signup = c.req.path === "/api/auth/sign-up/email";
     const recovery = c.req.path === "/api/auth/request-password-reset";
+    let signupKey: string | undefined;
     if (
       signup ||
       recovery ||
@@ -280,11 +260,21 @@ export function createApp(
             429,
           );
         }
-        if (!until && cooldowns.size < 10000) cooldowns.set(key, now + 60000);
+        if (signup) signupKey = key;
+        else if (!until && cooldowns.size < 10000)
+          cooldowns.set(key, now + 60000);
       }
     }
     req.headers.set("x-open-forms-ip", c.get("address"));
-    return auth.handler(req);
+    const response = await auth.handler(req);
+    if (
+      response.ok &&
+      signupKey &&
+      cooldowns.size < 10000 &&
+      !cooldowns.has(signupKey)
+    )
+      cooldowns.set(signupKey, Date.now() + 60000);
+    return response;
   });
   app.use("/api/*", async (c, next) => {
     const { response: session, headers } = await auth.api.getSession({
@@ -394,7 +384,7 @@ export function createApp(
     );
     return url
       ? c.json({ url })
-      : c.json({ error: "No linked Google account." }, 403);
+      : c.json({ error: "This account uses a password." }, 403);
   });
   app.delete("/api/account", async (c) => {
     const confirmation = (await c.req.json().catch(() => null))?.confirmation;

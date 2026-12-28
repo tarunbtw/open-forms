@@ -62,7 +62,7 @@ export async function deletionSummary(
  )),0)::int submissions from open_forms.forms f where f.owner_id=$1`,
     [owner],
   );
-  const providers = await db
+  const [method] = await db
     .select({ provider: account.providerId })
     .from(account)
     .where(eq(account.userId, owner));
@@ -72,8 +72,8 @@ export async function deletionSummary(
     .where(authorized(sid, token));
   return {
     ...counts.rows[0],
-    password: providers.some((p) => p.provider === "credential"),
-    google: enabled && providers.some((p) => p.provider === "google"),
+    password: method?.provider === "credential",
+    google: enabled && method?.provider === "google",
     verifiedUntil: grant?.expiresAt ?? null,
   };
 }

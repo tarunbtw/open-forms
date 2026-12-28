@@ -1,5 +1,5 @@
 import { DeleteAccount } from "./Deletion";
-import { GoogleButton } from "./GoogleButton";
+
 import { CopyButton } from "./Examples";
 import { API_BASE_URL } from "../lib/config";
 import {
@@ -81,15 +81,13 @@ export function Workspace() {
 function Dashboard({
   user,
 }: {
-  user: { id: string; email: string; name: string; emailVerified: boolean };
+  user: { id: string; email: string; name: string };
 }) {
   const client = useQueryClient();
   const [deleting, setDeleting] = useState(() =>
     new URLSearchParams(location.search).has("deletion"),
   );
-  const [account, showAccount] = useState(() =>
-    new URLSearchParams(window.location.search).has("google"),
-  );
+  const [account, showAccount] = useState(false);
   const [busy, setBusy] = useState(false);
   async function logout() {
     setBusy(true);
@@ -313,14 +311,7 @@ function Dashboard({
           />
         )}
         {account && !deleting && (
-          <Modal
-            title="Account"
-            close={() => {
-              showAccount(false);
-              if (new URLSearchParams(window.location.search).has("google"))
-                void navigate({ to: "/dashboard", replace: true });
-            }}
-          >
+          <Modal title="Account" close={() => showAccount(false)}>
             <div className="account-info">
               <strong>{user.name}</strong>
               <p>{user.email}</p>
@@ -336,7 +327,7 @@ function Dashboard({
                   <CopyButton text={user.id} label="Copy user ID" />
                 </div>
               </div>
-              <GoogleButton user={user} disabled={busy} />
+
               <button className="btn" onClick={logout} disabled={busy}>
                 {busy ? "Signing out…" : "Sign out"}
               </button>

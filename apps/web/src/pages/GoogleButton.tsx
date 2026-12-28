@@ -1,7 +1,6 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { authClient, useAuthSettings } from "../lib/auth";
+
+import { useAuthSettings } from "../lib/auth";
 
 export function googleError() {
   const error = new URLSearchParams(window.location.search).get("error");
@@ -11,9 +10,7 @@ export function googleError() {
     case "access_denied":
       return "Google sign-in cancelled.";
     case "account_not_linked":
-      return "Sign in with your password first. Then open Account and choose Link Google.";
-    case "email_does_not_match":
-      return "Choose the Google account with the same email address.";
+      return "This email is already in use. Sign in with your email and password.";
     case "GOOGLE_EMAIL_UNVERIFIED":
       return "Choose a verified Google email.";
     default:
@@ -21,59 +18,26 @@ export function googleError() {
   }
 }
 
-export function GoogleButton({
-  user,
-  disabled,
-}: {
-  user?: { id: string; emailVerified: boolean };
-  disabled: boolean;
-}) {
+export function GoogleButton({ disabled }: { disabled: boolean }) {
   const settings = useAuthSettings().data;
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState("");
-  const accounts = useQuery({
-    queryKey: ["linked-accounts", user?.id],
-    enabled: !!user && !!settings?.googleEnabled,
-    queryFn: async () => {
-      const result = await authClient.listAccounts();
-      if (result.error) throw Error();
-      return result.data.some((a) => a.providerId === "google");
-    },
-  });
   if (!settings?.googleEnabled) return null;
   if (settings.appOrigin !== window.location.origin)
     return (
-      <a
-        className="textlink"
-        href={settings.appOrigin + (user ? "/dashboard" : "/login")}
-      >
+      <a className="textlink" href={settings.appOrigin + "/login"}>
         Open the configured site for Google sign-in
       </a>
     );
-  if (user) {
-    if (accounts.isPending) return <span>Checking Google connection…</span>;
-    if (accounts.isError)
-      return (
-        <button className="textlink" onClick={() => void accounts.refetch()}>
-          Retry checking Google connection
-        </button>
-      );
-    if (accounts.data) return <span role="status">Google connected</span>;
-    if (!user.emailVerified)
-      return <Link to="/verify-email">Verify your email to link Google</Link>;
-  }
   async function start() {
     setBusy(true);
     fail("");
     try {
-      const response = await fetch(
-        "/api/auth/" + (user ? "link-social" : "sign-in/social"),
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ provider: "google" }),
-        },
-      );
+      const response = await fetch("/api/auth/sign-in/social", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ provider: "google" }),
+      });
       if (!response.ok) throw Error();
       const url = new URL((await response.json()).url);
       if (url.origin !== "https://accounts.google.com") throw Error();
@@ -83,7 +47,7 @@ export function GoogleButton({
       setBusy(false);
     }
   }
-  const message = error || (user ? googleError() : "");
+
   return (
     <div className="google-entry">
       <button
@@ -110,14 +74,10 @@ export function GoogleButton({
             d="M12 5.4c1.7 0 3.2.6 4.3 1.7l3.2-3.2A10.9 10.9 0 0 0 2 7.1L5.7 10A6.6 6.6 0 0 1 12 5.4"
           />
         </svg>
-        {busy
-          ? "Opening Google…"
-          : user
-            ? "Link Google"
-            : "Continue with Google"}
+        {busy ? "Opening Google…" : "Continue with Google"}
       </button>
-      {message && <p role="alert">{message}</p>}
-      {!user && <span>or use email</span>}
+      {error && <p role="alert">{error}</p>}
+      <span>or use email</span>
     </div>
   );
 }

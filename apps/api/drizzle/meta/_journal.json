@@ -43,6 +43,13 @@
       "when": 1798453881513,
       "tag": "0005_deletion_checks",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798454775043,
+      "tag": "0006_single_sign_in_method",
+      "breakpoints": true
     }
   ]
 }

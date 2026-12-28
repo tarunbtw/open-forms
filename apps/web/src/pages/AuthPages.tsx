@@ -202,6 +202,17 @@ export function Account({ mode }: { mode: Mode }) {
         window.location.replace("/dashboard");
         return;
       }
+      if (
+        result.error.code === "EMAIL_IN_USE" ||
+        result.error.code === "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL"
+      )
+        return fail("Email already in use. Please sign in.");
+      if (result.error.code === "GOOGLE_DISABLED")
+        return fail(
+          "This account uses Google. Ask the administrator to enable Google sign-in.",
+        );
+      if (result.error.code === "GOOGLE_REQUIRED")
+        return fail("This account uses Google. Continue with Google.");
       fail(
         result.error.status === 429
           ? "Too many attempts. Try again shortly."
@@ -259,7 +270,7 @@ export function Account({ mode }: { mode: Mode }) {
         ) : emailed ? (
           <>
             <p role="status">
-              If an account exists for {sent}, a reset link will arrive shortly.
+              If {sent} uses password sign-in, a reset link will arrive shortly.
               It expires in 15 minutes.
             </p>
             <button
@@ -284,7 +295,10 @@ export function Account({ mode }: { mode: Mode }) {
             ) : verify ? (
               <p>Enter your email for a new verification link.</p>
             ) : forgot ? (
-              <p>We’ll email you a link that works for 15 minutes.</p>
+              <p>
+                Password accounts receive a reset link valid for 15 minutes. If
+                you signed up with Google, use Google to sign in.
+              </p>
             ) : null}
             {(login || signup) && !waiting && (
               <GoogleButton disabled={busy || session.isPending} />
