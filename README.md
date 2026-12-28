@@ -23,7 +23,7 @@ An optional Git-ignored `apps/api/.env.local` overrides the database URL for loc
 - Local SMTP defaults to Mailpit on `127.0.0.1:1025`. Its web inbox shows all local test links. Keep both ports on loopback and use test accounts only. Restarting this in-memory inbox removes old messages.
 - For external delivery, configure SMTP and a permitted sender in `apps/api/.env`. Use STARTTLS on 587 or implicit TLS on 465. Links open the configured `APP_URL`. Check the API logs if delivery fails. A private installation can explicitly set `REQUIRE_EMAIL_VERIFICATION=false` to skip verification. Password recovery still requires SMTP.
 - Forms created before accounts were added keep their public endpoints and submissions. They stay outside all dashboards until the database operator runs `npm run forms:assign -- <public-form-id> <user-id>` from the repository root. Use the `frm_...` part of the endpoint and the ID shown under Account. The command only accepts an unassigned form.
-- To handle browser requests outside Vite, route `/api` to the API on the frontend origin. The server currently supports local development only.
+- For deployments outside Vite, follow the [HTTPS proxy setup](#https-deployments).
 
 ### Google sign-in
 

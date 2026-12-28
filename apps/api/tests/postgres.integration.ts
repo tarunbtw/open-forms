@@ -267,6 +267,12 @@ test("management requires a session and rejects untrusted origins", async () => 
   ).toBe(403);
 });
 test("invalid requests never reach the inbox", async () => {
+  const upload = new FormData();
+  upload.append("email", "test@example.com");
+  upload.append("attachment", new File(["file"], "notes.txt"));
+  expect(
+    (await request(endpoint, { method: "POST", body: upload })).status,
+  ).toBe(415);
   expect((await post({ email: "invalid" })).status).toBe(422);
   expect(
     (await post({ email: "a@example.com", other: "unknown" })).status,

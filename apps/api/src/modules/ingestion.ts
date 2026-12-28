@@ -30,14 +30,8 @@ export function ingestion(db: Database) {
       return c.json({ error: "Invalid Idempotency-Key" }, 400);
 
     const parsed = await parseSubmissionRequest(c.req.raw);
-    if (!parsed.ok)
-      return c.json(
-        { error: parsed.message },
-        parsed.code === "PAYLOAD_TOO_LARGE" ? 413 : 400,
-      );
-    if (parsed.data.files.length)
-      return c.json({ error: "File uploads are not supported" }, 415);
-    const fields = parsed.data.fields;
+    if (!parsed.ok) return c.json({ error: parsed.message }, parsed.status);
+    const fields = parsed.fields;
     const hash = key ? fingerprint(fields) : null;
     return db.transaction(async (tx) => {
       const [form] = await tx

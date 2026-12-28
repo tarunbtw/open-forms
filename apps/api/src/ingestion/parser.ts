@@ -1,189 +1,44 @@
-import { sanitizePayloadObject } from "../security";
-export interface ParsedUploadedFile {
-  fieldKey: string;
-  originalName: string;
-  declaredMimeType: string;
-  sizeBytes: number;
-  bytes: Uint8Array;
-}
+import { sanitizePayloadObject } from "./sanitize";
 
-export interface ParsedSubmissionBody {
-  fields: Record<string, unknown>;
-  files: ParsedUploadedFile[];
-  fileCounts: Record<string, number>;
-  redirectCandidate: string | null;
-}
+type Result =
+  | { ok: true; fields: Record<string, unknown> }
+  | { ok: false; status: 400 | 415; message: string };
 
-export type ParseBodyResult =
-  | { ok: true; data: ParsedSubmissionBody }
-  | { ok: false; code: "PAYLOAD_TOO_LARGE" | "PAYLOAD_INVALID"; message: string };
-
-const MAX_JSON_BODY_BYTES = 2 * 1024 * 1024;
-const MAX_FORM_BODY_BYTES = 2 * 1024 * 1024;
-const MAX_MULTIPART_BODY_BYTES = 105 * 1024 * 1024;
-
-function appendFormValue(target: Record<string, unknown>, key: string, value: string): void {
-  const existing = target[key];
-  if (existing === undefined) {
-    target[key] = value;
-    return;
-  }
-  if (Array.isArray(existing)) {
-    existing.push(value);
-    return;
-  }
-  target[key] = [existing, value];
-}
-
-export async function parseSubmissionRequest(req: Request): Promise<ParseBodyResult> {
-  const contentType = (req.headers.get("content-type") ?? "").toLowerCase();
-  const contentLengthHeader = req.headers.get("content-length");
-  const contentLength = contentLengthHeader ? Number(contentLengthHeader) : null;
-
-  if (contentType.includes("application/json")) {
-    if (contentLength !== null && contentLength > MAX_JSON_BODY_BYTES) {
-      return {
-        ok: false,
-        code: "PAYLOAD_TOO_LARGE",
-        message: "JSON body exceeds 2 MB limit",
-      };
-    }
-    const rawText = await req.text();
-    if (rawText.length > MAX_JSON_BODY_BYTES) {
-      return {
-        ok: false,
-        code: "PAYLOAD_TOO_LARGE",
-        message: "JSON body exceeds 2 MB limit",
-      };
-    }
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(rawText);
-    } catch {
-      return {
-        ok: false,
-        code: "PAYLOAD_INVALID",
-        message: "Request body is not valid JSON",
-      };
-    }
-    const sanitized = sanitizePayloadObject(parsed);
-    if (!sanitized.ok) {
-      return { ok: false, code: "PAYLOAD_INVALID", message: sanitized.reason };
-    }
-    const redirectCandidate =
-      typeof sanitized.value["_redirect"] === "string" ? sanitized.value["_redirect"] : null;
-    return {
-      ok: true,
-      data: {
-        fields: sanitized.value,
-        files: [],
-        fileCounts: {},
-        redirectCandidate,
-      },
-    };
-  }
-
-  if (contentType.includes("application/x-www-form-urlencoded")) {
-    if (contentLength !== null && contentLength > MAX_FORM_BODY_BYTES) {
-      return {
-        ok: false,
-        code: "PAYLOAD_TOO_LARGE",
-        message: "Form body exceeds 2 MB limit",
-      };
-    }
-    const rawText = await req.text();
-    if (rawText.length > MAX_FORM_BODY_BYTES) {
-      return {
-        ok: false,
-        code: "PAYLOAD_TOO_LARGE",
-        message: "Form body exceeds 2 MB limit",
-      };
-    }
-    const params = new URLSearchParams(rawText);
-    const rawFields: Record<string, unknown> = Object.create(null);
-    for (const [k, v] of params.entries()) {
-      appendFormValue(rawFields, k, v);
-    }
-    const sanitized = sanitizePayloadObject(rawFields);
-    if (!sanitized.ok) {
-      return { ok: false, code: "PAYLOAD_INVALID", message: sanitized.reason };
-    }
-    const redirectCandidate =
-      typeof sanitized.value["_redirect"] === "string" ? sanitized.value["_redirect"] : null;
-    return {
-      ok: true,
-      data: {
-        fields: sanitized.value,
-        files: [],
-        fileCounts: {},
-        redirectCandidate,
-      },
-    };
-  }
-
-  if (contentType.includes("multipart/form-data")) {
-    if (contentLength !== null && contentLength > MAX_MULTIPART_BODY_BYTES) {
-      return {
-        ok: false,
-        code: "PAYLOAD_TOO_LARGE",
-        message: "Multipart payload exceeds maximum allowed size",
-      };
-    }
-    let formData: FormData;
-    try {
-      formData = await req.formData();
-    } catch {
-      return {
-        ok: false,
-        code: "PAYLOAD_INVALID",
-        message: "Malformed multipart/form-data payload",
-      };
-    }
-    const rawFields: Record<string, unknown> = Object.create(null);
-    const files: ParsedUploadedFile[] = [];
-    const fileCounts: Record<string, number> = {};
-
-    for (const [key, entry] of formData.entries()) {
-      if (typeof entry === "string") {
-        appendFormValue(rawFields, key, entry);
-        continue;
+export async function parseSubmissionRequest(req: Request): Promise<Result> {
+  const json =
+    req.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() ===
+    "application/json";
+  let payload: unknown;
+  try {
+    if (json) {
+      payload = await req.json();
+    } else {
+      const fields: Record<string, unknown> = Object.create(null);
+      for (const [key, value] of await req.formData()) {
+        if (typeof value !== "string") {
+          if (!value.size && !value.name) continue;
+          return {
+            ok: false,
+            status: 415,
+            message: "File uploads are not supported",
+          };
+        }
+        const previous = fields[key];
+        if (previous === undefined) fields[key] = value;
+        else if (Array.isArray(previous)) previous.push(value);
+        else fields[key] = [previous, value];
       }
-      const fileEntry = entry as File;
-      if (fileEntry.size === 0 && !fileEntry.name) {
-        continue;
-      }
-      const buffer = new Uint8Array(await fileEntry.arrayBuffer());
-      files.push({
-        fieldKey: key,
-        originalName: fileEntry.name || "upload",
-        declaredMimeType: fileEntry.type || "application/octet-stream",
-        sizeBytes: buffer.byteLength,
-        bytes: buffer,
-      });
-      fileCounts[key] = (fileCounts[key] ?? 0) + 1;
+      payload = fields;
     }
-
-    const sanitized = sanitizePayloadObject(rawFields);
-    if (!sanitized.ok) {
-      return { ok: false, code: "PAYLOAD_INVALID", message: sanitized.reason };
-    }
-    const redirectCandidate =
-      typeof sanitized.value["_redirect"] === "string" ? sanitized.value["_redirect"] : null;
+  } catch {
     return {
-      ok: true,
-      data: {
-        fields: sanitized.value,
-        files,
-        fileCounts,
-        redirectCandidate,
-      },
+      ok: false,
+      status: 400,
+      message: json ? "Request body is not valid JSON" : "Malformed form data",
     };
   }
-
-  return {
-    ok: false,
-    code: "PAYLOAD_INVALID",
-    message:
-      "Unsupported Content-Type. Use application/json, application/x-www-form-urlencoded, or multipart/form-data",
-  };
+  const result = sanitizePayloadObject(payload);
+  return result.ok
+    ? { ok: true, fields: result.value }
+    : { ok: false, status: 400, message: result.reason };
 }
