@@ -2,7 +2,24 @@
 
 A form backend with a React dashboard, a Node.js API and PostgreSQL. Better Auth supports email and password with optional Google sign-in. Use sample data for local development.
 
-## Setup
+## Run locally with Docker Compose
+
+Install Docker with Compose. From the repository root, create a private root `.env` once. Keep it across restarts. If the file already exists, add the two values manually using separate `openssl rand -hex 32` outputs.
+
+```sh
+(umask 077; set -C; printf 'POSTGRES_PASSWORD=%s\nBETTER_AUTH_SECRET=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env)
+docker compose up --build -d --wait
+```
+
+On macOS with Colima and standalone Compose, start Colima and use `DOCKER_CONTEXT=colima docker-compose` instead of `docker compose`. If Buildx is unavailable, the tested command is `DOCKER_CONTEXT=colima DOCKER_BUILDKIT=0 docker-compose up --build -d --wait`.
+
+Open [open-forms](http://127.0.0.1:8080/signup) and verify a test account in [Mailpit](http://127.0.0.1:8025). The API applies migrations on startup. Use `docker compose logs api` to diagnose startup failures. Stop with `docker compose down`. The named PostgreSQL volume persists. Removing it deletes all accounts, forms and submissions.
+
+This setup binds to loopback. Caddy serves the built frontend and proxies requests to Node in a shared network namespace. PostgreSQL and SMTP have no published ports. Mailpit captures all outbound messages, including reset links. Use sample data and keep this stack private. For a public installation see [HTTPS deployments](#https-deployments).
+
+For optional Google sign-in, put both Google credentials in the root `.env` for Compose and register `http://127.0.0.1:8080/api/auth/callback/google`. Run `docker compose up -d` again. The npm setup below uses separate env files and a different callback port.
+
+## Run locally with npm
 
 Use Node.js 22.12+ and npm. Start with a fresh PostgreSQL database or a Neon development branch.
 
