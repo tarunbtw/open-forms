@@ -8,6 +8,7 @@ const { hostname, port, origin, baseURL } = config;
 const { db, pool } = connect();
 const ready = async () => db.select({ id: user.id }).from(user).limit(1);
 const route = gateway(config, ready);
+const revision = process.env.RENDER_GIT_COMMIT?.match(/^[a-f0-9]{40}$/)?.[0];
 const app = createApp(db, origin, port, baseURL);
 try {
   await ready();
@@ -30,7 +31,9 @@ try {
                   ? "dashboard"
                   : "other";
           const { outgoing } = env;
-          outgoing.setHeader("X-Request-Id", requestId);
+          outgoing.setHeader("X-Open-Forms-Request-Id", requestId);
+          if (revision && path === "/health")
+            outgoing.setHeader("X-Open-Forms-Revision", revision);
           outgoing.once("close", () => {
             if (path === "/health" && outgoing.statusCode === 200) return;
             console.log(JSON.stringify({
