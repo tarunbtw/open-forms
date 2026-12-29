@@ -44,6 +44,14 @@ import { Modal } from "./Modal";
 const tabs = ["Inbox", "Schema", "Endpoint", "Test form"];
 export function Workspace() {
   const session = useAccountSession();
+  const [deleted, setDeleted] = useState(false);
+  const client = useQueryClient();
+  useEffect(() => {
+    if (!deleted) return;
+    client.clear();
+    window.location.replace("/");
+  }, [client, deleted]);
+  if (deleted) return null;
   if (session.isPending)
     return (
       <main className="center">
@@ -63,11 +71,19 @@ export function Workspace() {
     );
   if (!session.data) return <Navigate to="/login" replace />;
   if (session.needsVerification) return <Navigate to="/verify-email" replace />;
-  return <Dashboard key={session.data.user.id} user={session.data.user} />;
+  return (
+    <Dashboard
+      key={session.data.user.id}
+      user={session.data.user}
+      onDeleted={() => setDeleted(true)}
+    />
+  );
 }
 function Dashboard({
   user,
+  onDeleted,
 }: {
+  onDeleted: () => void;
   user: { id: string; email: string; name: string };
 }) {
   const client = useQueryClient();
@@ -301,6 +317,7 @@ function Dashboard({
         </header>
         {deleting && (
           <DeleteAccount
+            onDeleted={onDeleted}
             userId={user.id}
             email={user.email}
             close={() => {

@@ -236,8 +236,19 @@ try {
   if (!mobile) await page.setViewportSize({ width: 1280, height: 800 });
   await click("Verify password");
   await page.locator("dialog input:not([type=password])").fill("DELETE");
+  const requestsAfterDeletion = [];
+  await page.route(origin + "/", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await route.continue();
+  });
+  page.on("request", (request) => {
+    if (request.url() === origin + "/api/account/deletion-summary")
+      requestsAfterDeletion.push(request.url());
+  });
   await click("Delete permanently");
   await page.waitForURL(origin + "/");
+  await page.locator(".hero").waitFor();
+  assert.deepEqual(requestsAfterDeletion, []);
   assert.equal(
     (await page.request.post(endpoint, { data: { email } })).status(),
     404,

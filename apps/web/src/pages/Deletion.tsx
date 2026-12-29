@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Download } from "lucide-react";
 import { useRequest } from "../lib/useWorkspace";
 import type { Form } from "../lib/forms";
@@ -121,16 +121,17 @@ type Summary = {
   verifiedUntil: string | null;
 };
 export function DeleteAccount({
+  onDeleted,
   userId,
   email,
   close,
 }: {
+  onDeleted: () => void;
   userId: string;
   email: string;
   close: () => void;
 }) {
   const request = useRequest(userId);
-  const client = useQueryClient();
   const [busy, wait] = useState(false);
   const [error, fail] = useState(() =>
     new URLSearchParams(location.search).get("deletion") === "failed"
@@ -211,8 +212,7 @@ export function DeleteAccount({
                   remove={(confirmation) =>
                     void run(async () => {
                       await request("/account", "DELETE", { confirmation });
-                      client.clear();
-                      window.location.replace("/");
+                      onDeleted();
                     })
                   }
                 />
