@@ -122,11 +122,10 @@ export function Docs() {
             <p>
               A standard HTML submission opens the JSON response in the browser.
               Use Fetch or the{" "}
-              <a href="https://github.com/tarunbtw/open-forms/tree/main/packages/react">
+              <a href="https://www.npmjs.com/package/open-forms-react">
                 React component
               </a>{" "}
-              to stay on the page. Install the React package from source before
-              using the example.
+              to stay on the page. Install it with <code>npm install open-forms-react</code>.
             </p>
             <p>
               The URL accepts public POST requests. Reading entries requires a

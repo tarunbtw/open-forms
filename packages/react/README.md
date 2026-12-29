@@ -1,13 +1,19 @@
-# @open-forms/react
+# open-forms-react
 
 an unstyled form for react 18.2+ and 19. use the full public endpoint from any open-forms installation. no provider or api key required.
 
-## install from source
+## install
 
-the package is unpublished. from the open-forms repository root, run `npm ci` and `npm pack -w packages/react`. in your application, run `npm install /path/to/open-forms-react-0.1.0.tgz`.
+```sh
+npm install open-forms-react
+```
+
+## usage
+
+pass the endpoint from your [open-forms dashboard](https://open-forms.pages.dev/dashboard) or self-hosted instance. input names must match your form schema.
 
 ```jsx
-import { OpenForm } from "@open-forms/react";
+import { OpenForm } from "open-forms-react";
 
 export function Waitlist({ endpoint }) {
   return (

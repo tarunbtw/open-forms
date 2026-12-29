@@ -118,9 +118,9 @@ export function Endpoint({
             <p>
               <a
                 className="textlink"
-                href="https://github.com/tarunbtw/open-forms/tree/main/packages/react"
+                href="https://www.npmjs.com/package/open-forms-react"
               >
-                Install the React package from source <ArrowRight />
+                <code>npm install open-forms-react</code> <ArrowRight />
               </a>
             </p>
           )}

@@ -46,7 +46,7 @@ export function reactExample(
   url: string,
   fields = ['<input type="email" name="email" required />'],
 ) {
-  return `import { OpenForm } from "@open-forms/react";
+  return `import { OpenForm } from "open-forms-react";
 
 export function Signup() {
   return (

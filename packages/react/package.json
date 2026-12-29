@@ -1,5 +1,5 @@
 {
-  "name": "@open-forms/react",
+  "name": "open-forms-react",
   "version": "0.1.0",
   "description": "An unstyled React form for open-forms endpoints",
   "license": "MIT",

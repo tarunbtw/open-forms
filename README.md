@@ -2,7 +2,7 @@
 
 a self-hostable form backend for react and html. define the fields you accept, point your form at the generated url, and read replies in a private inbox.
 
-[live demo](https://open-forms.pages.dev) · [docs](https://open-forms.pages.dev/docs) · [react component](packages/react) · [self-hosting](docs/setup.md) · [mit](LICENSE)
+[live demo](https://open-forms.pages.dev) · [docs](https://open-forms.pages.dev/docs) · [npm](https://www.npmjs.com/package/open-forms-react) · [self-hosting](docs/setup.md) · [mit](LICENSE)
 
 ## connect a form
 
@@ -17,7 +17,7 @@ create a waitlist in the dashboard. copy the url from the endpoint tab and use i
 
 a valid post returns a json receipt with the submission id and schema version. invalid fields return `422`. the endpoint is public, so keep credentials out of the form.
 
-for react, [install `@open-forms/react` from source](packages/react) and copy the generated jsx from the same tab. the component handles pending state, validation errors and retries without navigating away.
+for react, run `npm install open-forms-react` and copy the [react example](packages/react) or the generated jsx from the endpoint tab. the component handles pending state, validation errors and retries without navigating away.
 
 ## architecture
 
