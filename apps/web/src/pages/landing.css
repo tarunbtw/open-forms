@@ -1,6 +1,56 @@
 .mailbox {
   position: relative;
 }
+.fireflies {
+  display: none;
+}
+.dark .mailbox {
+  isolation: isolate;
+}
+.dark .mailbox::before {
+  content: "";
+  position: absolute;
+  inset: -14% -10% -6%;
+  background: url("/mailbox-dusk.svg") center / contain no-repeat;
+  mask-image: radial-gradient(ellipse closest-side, black 66%, transparent);
+  z-index: -1;
+}
+.dark .mailbox .art {
+  filter: brightness(0.86) saturate(0.84);
+  mask-image: radial-gradient(
+    ellipse 59% 74% at 50% 32%,
+    black 61%,
+    transparent 100%
+  );
+}
+.dark .butterfly {
+  display: none;
+}
+.dark .fireflies {
+  display: block;
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+}
+.fireflies i {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  background: #ffe398;
+  box-shadow:
+    0 0 6px 2px #ffbe5780,
+    0 0 18px 5px #ffbc4833;
+  left: 14%;
+  top: 50%;
+}
+.fireflies i:nth-child(2) {
+  left: 69%;
+  top: 51%;
+}
+.fireflies i:nth-child(3) {
+  left: 83%;
+  top: 76%;
+}
 .butterfly {
   position: absolute;
   top: 14%;
@@ -266,7 +316,17 @@
     gap: 10px;
   }
 }
+@media (max-width: 900px) {
+  .dark .mailbox::before {
+    inset-inline: -5%;
+    background-size: auto 100%;
+  }
+}
 @media (max-width: 740px) {
+  .dark .mailbox {
+    width: min(100%, 430px);
+    margin-inline: auto;
+  }
   .landing .connect,
   .desk {
     grid-template-columns: minmax(0, 1fr);
@@ -484,6 +544,15 @@
   word-break: break-word;
   white-space: pre-wrap;
 }
+.landing .examples pre[aria-hidden="true"] {
+  display: block;
+  visibility: hidden;
+}
+.landing .examples pre[aria-hidden="true"] + pre {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+}
 .landing .examples .literal {
   color: var(--positive);
 }
@@ -547,24 +616,45 @@
   mix-blend-mode: multiply;
   mask-image: linear-gradient(transparent, #000 18%);
 }
-.mail-route img {
+.route-frame {
+  position: relative;
+  margin-top: -8%;
+}
+.route-frame img {
   display: block;
   width: 100%;
   height: auto;
-  margin-top: -8%;
   mix-blend-mode: screen;
 }
-.dark .mail-route {
-  background:
-    radial-gradient(circle at 61% 43%, #ffd6a3 0 2.1%, transparent 2.2%),
-    radial-gradient(ellipse 52% 42% at 61% 53%, #f4a175, transparent),
-    linear-gradient(#222321, #564140 26%, #ba7860 55%, #865949 100%);
-  mix-blend-mode: normal;
-  mask-image: linear-gradient(transparent, #000 30%);
+.dark .mail-footer:has(.mail-route) {
+  background: linear-gradient(var(--paper), #1d2024 58%, #20242d);
 }
-.dark .mail-route img {
+.dark .mail-route {
+  mix-blend-mode: normal;
+  background: linear-gradient(
+    #1d2024,
+    #272e40 30%,
+    #505468 51%,
+    #686675 76%,
+    #393f4b
+  );
+  mask-image: linear-gradient(transparent, #000 34%);
+}
+.dark .route-frame {
+  background: radial-gradient(
+    ellipse 44% 24% at 61% 62%,
+    #f8ad766e,
+    transparent
+  );
+}
+.dark .route-frame img {
   mix-blend-mode: multiply;
-  opacity: 0.86;
+}
+.dark .route-frame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("/route-lights.svg") center / 100% 100% no-repeat;
 }
 @media (hover: hover) and (pointer: fine) {
   .footer-links a:hover {
@@ -576,7 +666,7 @@
   .footer-links a:hover svg {
     transform: translate(1px, -2px);
   }
-  .footer-links a[href="#top"]:hover svg {
+  .footer-links a[href$="#top"]:hover svg {
     transform: translateY(-3px);
   }
 }
@@ -615,7 +705,7 @@
   .mail-route {
     margin-top: 24px;
   }
-  .mail-route img {
+  .route-frame {
     width: 155%;
     margin: -12% 0 0 -24%;
   }
@@ -636,5 +726,45 @@
   }
   .footer-invite .btn {
     padding: 0 12px;
+  }
+}
+
+@keyframes firefly {
+  0%,
+  100% {
+    opacity: 0.42;
+    transform: translate(0, 0);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(5px, -9px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fireflies i {
+    animation: firefly 3.8s ease-in-out infinite;
+  }
+  .fireflies i:nth-child(2) {
+    animation-delay: -2.1s;
+  }
+  .fireflies i:nth-child(3) {
+    animation-delay: -1s;
+  }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .footer-invite .primary svg,
+  .hero .primary svg {
+    transition: transform 180ms var(--ease-out);
+  }
+  .footer-invite .primary:hover svg,
+  .hero .primary:hover svg {
+    transform: translateX(3px);
+  }
+  .dark .route-frame::after {
+    opacity: 0.83;
+    transition: opacity 250ms var(--ease-out);
+  }
+  .dark .mail-footer:hover .route-frame::after {
+    opacity: 1;
   }
 }

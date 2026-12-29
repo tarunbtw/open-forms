@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { animateValue } from "framer-motion/dom";
 import { email } from "../lib/forms";
 import { validate } from "@open-forms/shared";
 import {
@@ -55,7 +56,7 @@ export function Header({ title }: { title?: string } = {}) {
   }, [title]);
   const { data } = useSession();
   return (
-    <header id="top" className="wrap site-head">
+    <header id="top" tabIndex={-1} className="wrap site-head">
       <Brand />
       <nav aria-label="Main">
         <Link to="/docs">Docs</Link>
@@ -70,6 +71,79 @@ export function Header({ title }: { title?: string } = {}) {
         </Link>
       </div>
     </header>
+  );
+}
+function SectionLink({
+  target,
+  children,
+  className,
+}: {
+  target: "preview" | "top";
+  children: React.ReactNode;
+  className?: string;
+}) {
+  const cancel = useRef<() => void>(() => {});
+  useEffect(() => () => cancel.current(), []);
+  return (
+    <Link
+      to="."
+      hash={target}
+      className={className}
+      resetScroll={false}
+      hashScrollIntoView={false}
+      onClick={(event) => {
+        if (
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey ||
+          event.button !== 0
+        )
+          return;
+        cancel.current();
+        const section = document.getElementById(target);
+        if (!section) return;
+        section.focus({ preventScroll: true });
+        const margin =
+          parseFloat(getComputedStyle(section).scrollMarginTop) || 0;
+        const end = Math.max(
+          0,
+          window.scrollY + section.getBoundingClientRect().top - margin,
+        );
+        if (
+          !event.detail ||
+          matchMedia("(prefers-reduced-motion: reduce)").matches
+        ) {
+          section.scrollIntoView();
+          return;
+        }
+        const listeners = new AbortController();
+        const scroll = animateValue({
+          keyframes: [window.scrollY, end],
+          duration: 500,
+          ease: [0.23, 1, 0.32, 1],
+          onUpdate: (y) => window.scrollTo(0, y),
+          onComplete: () => listeners.abort(),
+        });
+        cancel.current = () => {
+          listeners.abort();
+          scroll.stop();
+        };
+        for (const type of [
+          "wheel",
+          "touchstart",
+          "pointerdown",
+          "keydown",
+          "popstate",
+        ])
+          window.addEventListener(type, cancel.current, {
+            passive: true,
+            signal: listeners.signal,
+          });
+      }}
+    >
+      {children}
+    </Link>
   );
 }
 export function Footer({ illustrated = false }: { illustrated?: boolean }) {
@@ -96,9 +170,13 @@ export function Footer({ illustrated = false }: { illustrated?: boolean }) {
         </div>
         <div className="footer-links">
           <h3>Product</h3>
-          <Link to="/" hash="preview">
-            Try a sample
-          </Link>
+          {illustrated ? (
+            <SectionLink target="preview">Try a sample</SectionLink>
+          ) : (
+            <Link to="/" hash="preview">
+              Try a sample
+            </Link>
+          )}
           <Link to={data ? "/dashboard" : "/login"}>
             {data ? "Dashboard" : "Sign in"}
           </Link>
@@ -135,20 +213,22 @@ export function Footer({ illustrated = false }: { illustrated?: boolean }) {
           <Link to="/privacy">Privacy</Link>
           <Link to="/terms">Terms</Link>
           <Link to="/security">Security</Link>
-          <a href="#top">
+          <SectionLink target="top">
             Back to top <ArrowUp />
-          </a>
+          </SectionLink>
         </div>
       </div>
       {illustrated && (
-        <div className="mail-route">
-          <img
-            src="/mail-route.jpg"
-            width="2172"
-            height="724"
-            alt=""
-            loading="lazy"
-          />
+        <div className="mail-route" aria-hidden="true">
+          <div className="route-frame">
+            <img
+              src="/mail-route.jpg"
+              width="2172"
+              height="724"
+              alt=""
+              loading="lazy"
+            />
+          </div>
         </div>
       )}
     </footer>
@@ -189,7 +269,12 @@ function Walkthrough() {
   return (
     <>
       {" "}
-      <section className="preview" id="preview" aria-labelledby="demo-title">
+      <section
+        className="preview"
+        id="preview"
+        tabIndex={-1}
+        aria-labelledby="demo-title"
+      >
         <div className="preview-intro">
           <h2 id="demo-title">
             From form to <em>inbox.</em>
@@ -423,9 +508,9 @@ export function LandingPage() {
                 >
                   {data ? "Open dashboard" : "Get started"} <ArrowRight />
                 </Link>
-                <a className="btn" href="#preview">
+                <SectionLink className="btn" target="preview">
                   Try a sample
-                </a>
+                </SectionLink>
               </div>
             </div>
             <div className="mailbox">
@@ -436,6 +521,11 @@ export function LandingPage() {
                 src="/mailbox.png"
                 alt="A bluebird perched on a red mailbox full of letters among daisies"
               />
+              <span className="fireflies" aria-hidden="true">
+                <i />
+                <i />
+                <i />
+              </span>
               <span className="butterfly" aria-hidden="true">
                 <i />
                 <i />

@@ -114,8 +114,14 @@ try {
     "Detect genuine horizontal scrolling",
   );
   await page.locator("#overflow-probe").evaluate((node) => node.remove());
-  await click("React");
-  assert.equal(await horizontalOverflow(), 0, "React example");
+  await page.evaluate(() => document.fonts.ready);
+  const panel = page.locator(".landing .examples");
+  const height = await panel.evaluate((el) => el.offsetHeight);
+  for (const language of ["React", "Fetch", "cURL", "HTML"]) {
+    await click(language);
+    assert.equal(await panel.evaluate((el) => el.offsetHeight), height, language);
+    assert.equal(await horizontalOverflow(), 0, language);
+  }
   await page.goto(origin + "/docs");
   await page.locator(".guide-index select").waitFor();
   assert.equal(await horizontalOverflow(), 0, "Docs");

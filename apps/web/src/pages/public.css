@@ -60,7 +60,7 @@
   line-height: 1.65;
 }
 .examples pre[aria-hidden="true"] {
-  visibility: hidden;
+  display: none;
 }
 .examples .snippet .copy {
   top: -41px;

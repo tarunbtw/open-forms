@@ -112,7 +112,12 @@ export function Examples({ color = false }: { color?: boolean }) {
         ))}
       </div>
       <div className="snippet">
-        <pre key={"code-" + language} aria-hidden="false">
+        {language !== "HTML" && (
+          <pre aria-hidden="true">
+            <code>{color ? highlight(samples.HTML) : samples.HTML}</code>
+          </pre>
+        )}
+        <pre key={"code-" + language} aria-hidden="false" tabIndex={0}>
           <code>
             {color ? highlight(samples[language]) : samples[language]}
           </code>
