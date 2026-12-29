@@ -11,6 +11,7 @@ import {
   Moon,
   Check,
   Inbox,
+  FileText,
   ChevronRight,
   RotateCcw,
   Plus,
@@ -106,15 +107,18 @@ function SectionLink({
         section.focus({ preventScroll: true });
         const margin =
           parseFloat(getComputedStyle(section).scrollMarginTop) || 0;
-        const end = Math.max(
-          0,
-          window.scrollY + section.getBoundingClientRect().top - margin,
-        );
+        const end =
+          target === "top"
+            ? 0
+            : Math.max(
+                0,
+                window.scrollY + section.getBoundingClientRect().top - margin,
+              );
         if (
           !event.detail ||
           matchMedia("(prefers-reduced-motion: reduce)").matches
         ) {
-          section.scrollIntoView();
+          window.scrollTo(0, end);
           return;
         }
         const listeners = new AbortController();
@@ -236,11 +240,13 @@ export function Footer({ illustrated = false }: { illustrated?: boolean }) {
 }
 
 const initial = [
+  { id: 3, email: "leo@example.com", time: "Today", read: false },
   { id: 2, email: "maya@example.com", time: "Yesterday", read: false },
   { id: 1, email: "jon@example.com", time: "Monday", read: true },
 ];
 function Walkthrough() {
   const [paused, pause] = useState(false);
+  const [resetId, resetDesk] = useState(0);
   const [delivery, deliver] = useState(0);
   const [address, set] = useState("alex@example.com");
   const [messages, update] = useState(initial);
@@ -250,6 +256,7 @@ function Walkthrough() {
   const input = useRef<HTMLInputElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const recent = messages.slice(0, 3);
   const current = messages.find((m) => m.id === open);
   function inspect(id: number) {
     update((rows) => rows.map((m) => (m.id === id ? { ...m, read: true } : m)));
@@ -257,6 +264,7 @@ function Walkthrough() {
     requestAnimationFrame(() => back.current?.focus({ preventScroll: true }));
   }
   function reset() {
+    resetDesk((id) => id + 1);
     set("alex@example.com");
     accept(false);
     fail(false);
@@ -268,7 +276,6 @@ function Walkthrough() {
   }
   return (
     <>
-      {" "}
       <section
         className="preview"
         id="preview"
@@ -280,7 +287,7 @@ function Walkthrough() {
             From form to <em>inbox.</em>
           </h2>
           <p>
-            Send a sample, then open it in the inbox. Everything stays in this
+            Join the sample waitlist, then open your reply. Nothing leaves this
             tab.
           </p>
         </div>
@@ -327,10 +334,12 @@ function Walkthrough() {
             }}
           >
             <div className="split">
-              <small>Waitlist</small>
+              <strong>
+                <FileText /> Waitlist form
+              </strong>
               <button
                 type="button"
-                className="icon"
+                className="icon reset-preview"
                 title="Reset preview"
                 aria-label="Reset preview"
                 onClick={reset}
@@ -389,7 +398,7 @@ function Walkthrough() {
                   201 · Added to the inbox
                 </>
               ) : (
-                "Try a valid or incomplete address."
+                "Use any sample email address."
               )}
             </output>
           </form>
@@ -420,24 +429,26 @@ function Walkthrough() {
             ) : (
               <>
                 <div className="split">
-                  <small>
-                    Recent ·{" "}
-                    {messages.slice(0, 3).filter((m) => !m.read).length} unread
-                  </small>
-                  <Inbox />
+                  <strong>
+                    <Inbox /> Inbox
+                  </strong>
+                  <span className="unread-count" aria-live="polite">
+                    {recent.filter((m) => !m.read).length} unread
+                  </span>
                 </div>
-                {messages.slice(0, 3).map((m) => (
+                {recent.map((m) => (
                   <button
                     type="button"
                     key={m.id}
                     data-id={m.id}
+                    data-unread={!m.read}
+                    aria-label={`${m.email}, ${m.time}${m.read ? "" : ", unread"}`}
                     className={
                       "mail-preview" +
                       (delivery && m.id === messages[0]?.id ? " arrival" : "")
                     }
                     onClick={() => inspect(m.id)}
                   >
-                    <i className={m.read ? "" : "dot"} />
                     <span>{m.email}</span>
                     <time>{m.time}</time>
                     <ChevronRight />
@@ -449,6 +460,7 @@ function Walkthrough() {
         </div>
       </section>
       <InboxPreview
+        key={resetId}
         messages={messages}
         paused={paused}
         onPause={() => {
@@ -480,9 +492,61 @@ const questions = [
   ],
   [
     "Can I use this on a live site?",
-    "The development server runs on your computer. A public site needs a deployed API. Use sample data while testing locally.",
+    "Yes. Use the endpoint from your hosted dashboard or deploy your own API. A localhost URL only works on your machine.",
   ],
 ];
+function FAQ() {
+  const [active, setActive] = useState<number | null>(null);
+  return (
+    <section
+      className="example faq-section"
+      id="faq"
+      tabIndex={-1}
+      aria-labelledby="faq-heading"
+    >
+      <div>
+        <h2 id="faq-heading">
+          Before you <em>start.</em>
+        </h2>
+        <Link className="textlink" to="/docs" hash="responses">
+          Response codes <ArrowRight />
+        </Link>
+        <Link className="textlink safety-link" to="/security">
+          Self-hosting safeguards <ArrowRight />
+        </Link>
+      </div>
+      <div className="faq">
+        {questions.map(([question, answer], index) => {
+          const expanded = active === index;
+          return (
+            <div key={question}>
+              <h3>
+                <button
+                  aria-expanded={expanded}
+                  aria-controls={`answer-${index}`}
+                  onClick={() => setActive(expanded ? null : index)}
+                >
+                  {question}
+                  <Plus aria-hidden="true" />
+                </button>
+              </h3>
+              <div
+                className="answer"
+                id={`answer-${index}`}
+                aria-hidden={!expanded}
+              >
+                <div>
+                  <p>{answer}</p>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 export function LandingPage() {
   const { data } = useSession();
   return (
@@ -555,28 +619,7 @@ export function LandingPage() {
             <Examples color />
           </section>
           <Walkthrough />
-          <section className="example faq-section">
-            <div>
-              <h2>Before you start</h2>
-              <Link className="textlink" to="/docs" hash="responses">
-                Response codes <ArrowRight />
-              </Link>
-              <Link className="textlink safety-link" to="/security">
-                Self-hosting safeguards <ArrowRight />
-              </Link>
-            </div>
-            <div className="faq">
-              {questions.map(([question, answer]) => (
-                <details key={question} name="landing-faq">
-                  <summary>
-                    {question}
-                    <Plus />
-                  </summary>
-                  <p>{answer}</p>
-                </details>
-              ))}
-            </div>
-          </section>
+          <FAQ />
         </div>
       </main>
       <Footer illustrated />

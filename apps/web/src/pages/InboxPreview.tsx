@@ -13,17 +13,20 @@ const tools = [
   {
     icon: Search,
     title: "Find a reply",
-    description: "Search submitted values or show only unread messages.",
+    short: "Search",
+    description: "Search by email or filter for unread replies.",
   },
   {
     icon: SlidersHorizontal,
     title: "Pause collection",
-    description: "Close a waitlist and reopen it later at the same URL.",
+    short: "Pause",
+    description: "Close the waitlist without changing its URL.",
   },
   {
     icon: Download,
     title: "Export replies",
-    description: "Download the whole inbox or just the results of a search.",
+    short: "Export",
+    description: "Save all replies or filtered results as CSV or JSON.",
   },
 ];
 type PreviewMessage = {
@@ -83,18 +86,25 @@ export function InboxPreview({
           After the first <em>reply.</em>
         </h2>
         <div role="group" aria-label="Explore the dashboard">
-          {tools.map(({ icon: Icon, title, description }, i) => (
+          {tools.map(({ icon: Icon, title, short, description }, i) => (
             <button
               key={title}
               aria-label={title}
+              aria-describedby={mode === i ? "tool-note" : undefined}
               aria-controls="desk-panel"
               aria-pressed={mode === i}
               onClick={() => select(i)}
             >
               <Icon />
               <span>
-                {title}
-                <span>{description}</span>
+                <span className="tool-title">{title}</span>
+                <span className="tool-short">{short}</span>
+                <span
+                  id={mode === i ? "tool-note" : undefined}
+                  className="tool-note"
+                >
+                  {description}
+                </span>
               </span>
             </button>
           ))}
@@ -107,9 +117,7 @@ export function InboxPreview({
               <Inbox />
               Waitlist
             </span>
-            <small className={paused ? "on-hold" : ""}>
-              {paused ? "Paused" : "Active"}
-            </small>
+            {paused && <span className="on-hold">Paused</span>}
           </div>
           <div key={mode} className="desk-body">
             {mode === 0 ? (
@@ -135,8 +143,11 @@ export function InboxPreview({
                 </div>
                 <div className="desk-list" aria-live="polite">
                   {matches.map((m) => (
-                    <div className="desk-entry" key={m.id}>
-                      <i className={m.read ? "" : "dot"} />
+                    <div
+                      className="desk-entry"
+                      data-unread={!m.read}
+                      key={m.id}
+                    >
                       <span>{m.email}</span>
                       <time>{m.time}</time>
                     </div>

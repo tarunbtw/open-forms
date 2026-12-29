@@ -1,3 +1,6 @@
+.landing {
+  --positive: var(--ink);
+}
 .mailbox {
   position: relative;
 }
@@ -122,8 +125,40 @@
 }
 .preview-pair {
   position: relative;
-  max-width: 1050px;
+  max-width: 980px;
   gap: clamp(68px, 9vw, 126px);
+}
+.paper-demo .split strong {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 17px;
+  font-weight: 550;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+}
+.paper-demo .split strong svg {
+  color: var(--muted);
+}
+.paper-demo .unread-count {
+  font-size: 12px;
+  color: var(--muted);
+}
+.paper-demo .primary {
+  width: 100%;
+}
+.paper-demo output {
+  justify-content: center;
+}
+.mail-preview + .mail-preview {
+  position: relative;
+}
+.mail-preview + .mail-preview::before {
+  content: "";
+  position: absolute;
+  inset: 0 10px auto;
+  height: 1px;
+  background: color-mix(in srgb, var(--rule) 60%, transparent);
 }
 .route {
   position: absolute;
@@ -134,15 +169,6 @@
   display: grid;
   place-items: center;
   pointer-events: none;
-}
-.route:before {
-  content: "";
-  position: absolute;
-  width: 100%;
-  height: 2px;
-  background: radial-gradient(circle, var(--muted) 1px, transparent 1.1px)
-    center/8px 2px;
-  opacity: 0.55;
 }
 .route img {
   position: relative;
@@ -161,13 +187,17 @@
 .desk-guide h2 {
   margin-bottom: 27px;
 }
+.desk-guide .tool-short {
+  display: none;
+}
 .desk-guide button {
+  border-radius: 12px;
   align-items: start;
   width: 100%;
   text-align: left;
   gap: 14px;
   font-weight: 540;
-  padding: 15px 0;
+  padding: 14px 16px;
   color: var(--muted);
 }
 .desk-guide button svg {
@@ -175,7 +205,7 @@
   width: 19px;
   height: 19px;
 }
-.desk-guide button span span {
+.desk-guide .tool-note {
   display: block;
   font-size: 14px;
   font-weight: 400;
@@ -185,6 +215,7 @@
   text-wrap: pretty;
 }
 .desk-guide button[aria-pressed="true"] {
+  background: var(--tint);
   color: var(--ink);
 }
 .desk-guide button[aria-pressed="true"] > span:first-of-type {
@@ -195,17 +226,17 @@
 }
 .desk-backdrop {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
-  background:
-    radial-gradient(#83784e30 0.85px, transparent 1px) 0 0/13px 13px,
-    var(--tint);
+  background: var(--tint);
   border-radius: 19px;
-  padding: clamp(32px, 5vw, 75px) 24px;
+  padding: clamp(60px, 5vw, 75px) 24px;
 }
 .desk-panel {
   width: min(100%, 440px);
+  position: relative;
   min-width: 0;
-  min-height: 302px;
+  min-height: 310px;
   background: var(--surface);
   border-radius: 12px;
   padding: 23px 26px;
@@ -214,8 +245,29 @@
     0 16px 30px -14px #43261426,
     0 2px 5px #42270f09;
 }
+.desk-panel::before {
+  content: "";
+  position: absolute;
+  box-sizing: border-box;
+  width: 64px;
+  height: 64px;
+  top: -49px;
+  right: -20px;
+  background:
+    url("/courier.svg") center / 74% auto no-repeat,
+    #ccdee2;
+  border: 5px solid #fff5df;
+  outline: 1px solid #45678255;
+  outline-offset: -8px;
+  mask:
+    radial-gradient(circle at top, transparent 2px, black 2.4px) top / 8px 51%
+      repeat-x,
+    radial-gradient(circle at bottom, transparent 2px, black 2.4px) bottom / 8px
+      51% repeat-x;
+  transform: rotate(10deg);
+  pointer-events: none;
+}
 .desk-panel .split span,
-.desk-panel small,
 .desk-entry,
 .desk-tools,
 .desk-tools label,
@@ -233,19 +285,11 @@
 .desk-entry time {
   color: var(--muted);
 }
-.desk-panel .split small {
-  color: var(--positive);
-  gap: 6px;
-}
-.desk-panel small.on-hold {
-  color: var(--accent);
-}
-.desk-panel .split small:before {
-  content: "";
-  height: 6px;
-  width: 6px;
-  border-radius: 50%;
-  background: currentColor;
+.desk-panel .split .on-hold {
+  font-size: 13px;
+  font-weight: 450;
+  letter-spacing: normal;
+  color: var(--muted);
 }
 .desk-body {
   font-size: 14px;
@@ -257,6 +301,9 @@
   color: var(--muted);
   margin: 0;
   gap: 4px;
+  padding-inline: 10px;
+  border-radius: 7px;
+  box-shadow: inset 0 0 0 1px var(--rule);
 }
 .desk-tools input {
   margin: 0;
@@ -276,7 +323,7 @@
 .desk-entry {
   height: 48px;
   display: grid;
-  grid-template-columns: 7px minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 .desk-entry span {
   white-space: nowrap;
@@ -302,6 +349,9 @@
   justify-content: center;
 }
 @media (max-width: 940px) {
+  .desk-panel::before {
+    display: none;
+  }
   .desk {
     grid-template-columns: 51% 44%;
   }
@@ -313,6 +363,7 @@
     padding: 20px;
   }
   .desk-panel .actions {
+    flex-wrap: wrap;
     gap: 10px;
   }
 }
@@ -348,15 +399,8 @@
     width: 64px;
     height: 64px;
   }
-  .route:before {
-    inset: 0;
-    margin: auto;
-    height: 100%;
-    width: 2px;
-    background-size: 2px 8px;
-  }
   .landing .demo-inbox {
-    min-height: 235px;
+    min-height: 242px;
   }
   .desk-guide {
     grid-area: auto;
@@ -368,29 +412,44 @@
     position: relative;
     display: flex;
     justify-content: space-between;
-    padding-bottom: 56px;
+    padding-bottom: 54px;
     gap: 5px;
   }
   .desk-guide button {
     justify-content: center;
     font-size: 13px;
-    width: auto;
     padding: 8px 0;
+    min-height: 44px;
+    flex: 1;
+    align-items: center;
+    border-radius: 8px;
+    gap: 6px;
+  }
+  .desk-guide button:enabled:active:not(:focus-visible) {
+    transform: none;
   }
   .desk-guide button svg {
+    width: 15px;
+    height: 15px;
+    margin: 0;
+  }
+  .desk-guide .tool-title {
     display: none;
   }
-  .desk-guide button span span {
+  .desk-guide .tool-short {
+    display: inline;
+  }
+  .desk-guide .tool-note {
     display: none;
     position: absolute;
-    top: 40px;
+    top: 54px;
     left: 0;
     max-width: none;
   }
   .desk-guide button[aria-pressed="true"] {
     color: var(--accent);
   }
-  .desk-guide button[aria-pressed="true"] span span {
+  .desk-guide button[aria-pressed="true"] .tool-note {
     display: block;
   }
   .desk-backdrop {
@@ -403,9 +462,7 @@
   .desk-tools input {
     font-size: 16px;
   }
-  .desk-panel .actions {
-    flex-wrap: wrap;
-  }
+
   .desk-entry {
     font-size: 13px;
     gap: 6px;
@@ -422,10 +479,7 @@
   }
 }
 @media (max-width: 370px) {
-  .desk-guide button {
-    font-size: 11px;
-  }
-  .desk-guide button span span {
+  .desk-guide .tool-note {
     font-size: 13px;
   }
 }
@@ -490,8 +544,17 @@
   }
 }
 @media (hover: hover) and (pointer: fine) {
+  .reset-preview svg {
+    transition: transform 240ms var(--ease-out);
+  }
+  .reset-preview:hover svg {
+    transform: rotate(-35deg);
+  }
   .desk-guide button:hover {
     color: var(--ink);
+  }
+  .desk-guide button[aria-pressed="false"]:hover {
+    background: color-mix(in srgb, var(--tint) 55%, transparent);
   }
   .desk-guide button:hover svg {
     transform: translateY(-2px);
@@ -554,7 +617,10 @@
   overflow: auto;
 }
 .landing .examples .literal {
-  color: var(--positive);
+  color: #395b83;
+}
+.dark .landing .examples .literal {
+  color: #a5bedf;
 }
 .landing .examples .syntax {
   color: var(--accent);

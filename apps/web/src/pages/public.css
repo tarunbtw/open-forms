@@ -8,11 +8,41 @@
 .site-head nav a[aria-current] {
   color: var(--ink);
 }
-.site-head .actions {
-  margin-left: auto;
-}
 .site-head {
-  gap: 12px;
+  gap: 24px;
+}
+.site-head nav {
+  position: static;
+  transform: none;
+  margin-left: auto;
+  gap: 26px;
+}
+.site-head nav a {
+  min-height: 40px;
+  font-weight: 500;
+}
+.site-head .actions {
+  gap: 16px;
+}
+.site-head .btn {
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: none;
+  min-height: 36px;
+  padding-inline: 16px;
+  border-radius: 9px;
+}
+.site-head .theme-toggle {
+  color: var(--muted);
+}
+@media (hover: hover) and (pointer: fine) {
+  .site-head nav a:hover,
+  .site-head .theme-toggle:hover {
+    color: var(--ink);
+  }
+  .site-head .btn:hover {
+    background: color-mix(in srgb, var(--ink) 86%, var(--paper));
+  }
 }
 .site-head .brand {
   white-space: nowrap;
@@ -137,7 +167,7 @@
   min-height: 20px;
 }
 .paper-demo output.success {
-  color: var(--positive);
+  color: var(--ink);
 }
 .paper-demo output.failure {
   color: var(--accent);
@@ -150,7 +180,7 @@ input[aria-invalid="true"] {
 }
 .mail-preview {
   display: grid;
-  grid-template-columns: 8px minmax(0, 1fr) auto 15px;
+  grid-template-columns: minmax(0, 1fr) auto 15px;
   gap: 12px;
   align-items: center;
   text-align: left;
@@ -165,7 +195,7 @@ input[aria-invalid="true"] {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.mail-preview .dot + span {
+.landing [data-unread="true"] > span {
   font-weight: 550;
 }
 .mail-preview svg {
@@ -195,34 +225,54 @@ input[aria-invalid="true"] {
 .faq-section h2 {
   margin-bottom: 20px;
 }
-.faq details {
-  padding: 15px 0;
+.faq h3 {
+  margin: 0;
+  font: inherit;
 }
-.faq details:first-child {
-  padding-top: 7px;
-}
-.faq summary {
-  cursor: pointer;
+.faq button {
+  width: 100%;
+  min-height: 54px;
+  text-align: left;
   font-weight: 500;
-  display: flex;
+  padding-block: 12px;
   justify-content: space-between;
   gap: 16px;
-  align-items: center;
 }
-.faq summary::-webkit-details-marker {
-  display: none;
-}
-.faq summary svg {
+.faq button svg {
   color: var(--muted);
-  transition: transform 190ms var(--ease-out);
 }
-.faq details[open] svg {
+.faq button[aria-expanded="true"] svg {
+  color: var(--accent);
   transform: rotate(45deg);
 }
+.faq .answer {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+.faq .answer > div {
+  overflow: hidden;
+}
+.faq .answer[aria-hidden="false"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
 .landing .faq p {
-  max-width: 48ch;
-  font-size: 14px;
-  margin: 10px 20px 0 0;
+  max-width: 52ch;
+  font-size: 15px;
+  margin: 0 24px 16px 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .faq .answer {
+    transition:
+      grid-template-rows 240ms var(--ease-out),
+      opacity 160ms ease;
+  }
+  .faq button svg {
+    transition:
+      transform 240ms var(--ease-out),
+      color 160ms ease;
+  }
 }
 .missing {
   padding: clamp(60px, 12vh, 140px) 0 clamp(60px, 10vh, 120px);
@@ -465,8 +515,13 @@ input[aria-invalid="true"] {
   .site-head nav {
     display: flex;
   }
+  .site-head .actions,
   .site-head {
     gap: 8px;
+  }
+  .site-head .btn {
+    padding-inline: 12px;
+    min-height: 40px;
   }
 }
 @media (max-width: 370px) {
@@ -526,7 +581,7 @@ input[aria-invalid="true"] {
     text-decoration: underline;
     text-underline-offset: 3px;
   }
-  .faq summary:hover svg {
+  .faq button:hover svg {
     color: var(--accent);
   }
 }
@@ -559,7 +614,6 @@ input[aria-invalid="true"] {
   }
   html:not([data-keyboard])
     :is(
-      .faq details[open] p,
       .sample-detail,
       .examples pre[aria-hidden="false"],
       .action-list,
