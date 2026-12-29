@@ -1,4 +1,12 @@
-# submission latency
+# submission tests and benchmarks
+
+## hosted end-to-end test · 2026-12-29
+
+the api on render reported revision [`27d811a`](https://github.com/tarunbtw/open-forms/commit/27d811a). both health and database readiness returned `200`. the test used a temporary account and the published [`open-forms-react@0.1.0`](https://www.npmjs.com/package/open-forms-react/v/0.1.0) in chromium.
+
+- **submission** — the dashboard-generated react example posted across origins. an invalid email returned `422`. the client discarded a successful response to simulate a lost reply, then retried the same fields. both receipts matched, the retry carried `Idempotency-Replayed: true`, and postgres and the json export each contained one submission.
+- **recovery** — brevo reported delivery of the verification email, reset email and password change notice. the verification and reset links worked. the old session returned `401`, the used reset link was rejected, and only the new password worked. delivery events do not distinguish inbox from spam.
+- **cleanup** — deleting the test account through the dashboard removed the account and its submission.
 
 ## hosted smoke test · 2026-12-29
 
