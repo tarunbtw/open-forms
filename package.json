@@ -19,7 +19,9 @@
     "test:db": "npm run test:db -w apps/api",
     "forms:assign": "npm run forms:assign -w apps/api --",
     "mailpit": "node scripts/mailpit.mjs",
-    "test:browser": "node --import tsx scripts/browser.mjs"
+    "test:browser": "node --import tsx scripts/browser.mjs",
+    "bench": "node --import tsx scripts/benchmark.mjs",
+    "pretest:browser": "npm run build -w packages/react"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",

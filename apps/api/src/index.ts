@@ -16,6 +16,33 @@ try {
       hostname,
       port,
       async fetch(request, env) {
+        if (process.env.NODE_ENV === "production") {
+          const start = performance.now();
+          const requestId = crypto.randomUUID();
+          const path = new URL(request.url).pathname;
+          const category = path.startsWith("/v1/f/")
+            ? "submission"
+            : path.startsWith("/api/auth/")
+              ? "auth"
+              : path.endsWith("/export")
+                ? "export"
+                : path.startsWith("/api/")
+                  ? "dashboard"
+                  : "other";
+          const { outgoing } = env;
+          outgoing.setHeader("X-Request-Id", requestId);
+          outgoing.once("close", () => {
+            if (path === "/health" && outgoing.statusCode === 200) return;
+            console.log(JSON.stringify({
+              requestId,
+              category,
+              method: request.method,
+              status: outgoing.statusCode,
+              completed: outgoing.writableFinished,
+              durationMs: Math.round(performance.now() - start),
+            }));
+          });
+        }
         const result = await route(request);
         return result instanceof Response ? result : app.fetch(result, env);
       },

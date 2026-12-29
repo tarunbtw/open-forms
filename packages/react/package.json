@@ -1,0 +1,19 @@
+{
+  "name": "@open-forms/react",
+  "version": "0.1.0",
+  "description": "An unstyled React form for open-forms endpoints",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/tarunbtw/open-forms.git", "directory": "packages/react" },
+  "type": "module",
+  "files": ["dist"],
+  "sideEffects": false,
+  "types": "./dist/index.d.ts",
+  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc",
+    "prepack": "npm run build"
+  },
+  "peerDependencies": { "react": "^18.2.0 || ^19.0.0" },
+  "devDependencies": { "@types/react": "^19.1.12", "typescript": "^5.8.3" }
+}

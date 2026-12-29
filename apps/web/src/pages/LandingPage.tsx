@@ -413,8 +413,8 @@ export function LandingPage() {
                 <em>form submissions.</em>
               </h1>
               <p>
-                An open-source backend for HTML forms. Validate, read and export
-                replies from one inbox.
+                An open-source backend for React and HTML forms. Validate and
+                export replies from one inbox.
               </p>
               <div className="actions">
                 <Link
@@ -452,11 +452,11 @@ export function LandingPage() {
                 alt=""
               />
               <h2>
-                Keep your <em>HTML.</em>
+                Keep your <em>markup.</em>
               </h2>
               <p>
-                Define your fields, copy the endpoint, and paste it into your
-                form’s action.
+                Define your fields, then connect your React component or HTML
+                form to the endpoint.
               </p>
               <Link className="textlink" to="/docs">
                 Read the docs <ArrowRight />

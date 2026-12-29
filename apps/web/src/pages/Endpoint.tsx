@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { ArrowRight, Send } from "lucide-react";
 import { Link } from "@tanstack/react-router";
-import { Snippet, CopyButton } from "./Examples";
+import { Snippet, CopyButton, reactExample } from "./Examples";
 import type { Form, Field } from "../lib/forms";
 
 const example = {
@@ -21,12 +21,15 @@ function sample(f: Field) {
     return example[f.type].padEnd(f.min ?? 0, "x").slice(0, f.max);
   return example[f.type];
 }
-function markup(f: Field) {
+function markup(f: Field, jsx = false) {
   let attrs = 'name="' + f.name + '"' + (f.required ? " required" : "");
   for (const k of ["min", "max"] as const)
     if (f[k] !== undefined)
       attrs +=
-        " " + k + (f.type === "number" ? "" : "length") + '="' + f[k] + '"';
+        " " +
+        k +
+        (f.type === "number" ? "" : jsx ? "Length" : "length") +
+        (jsx ? "={" + f[k] + "}" : '="' + f[k] + '"');
   if (f.type === "textarea") return "<textarea " + attrs + "></textarea>";
   if (f.type === "boolean")
     return (
@@ -40,7 +43,7 @@ function markup(f: Field) {
     '" ' +
     attrs +
     (f.type === "number" ? ' step="any"' : "") +
-    ">"
+    (jsx ? " />" : ">")
   );
 }
 export function Endpoint({
@@ -64,6 +67,10 @@ export function Endpoint({
       '" method="post">\n' +
       form.fields.map((f) => "  " + markup(f)).join("\n") +
       '\n  <button type="submit">Send</button>\n</form>',
+    React: reactExample(
+      url,
+      form.fields.map((field) => markup(field, true)),
+    ),
     cURL:
       "curl -i '" +
       url +
@@ -82,10 +89,7 @@ export function Endpoint({
     <>
       <section className="panel">
         <h3>Form endpoint</h3>
-        <p>
-          Use this URL in your form’s <code>action</code> or send JSON with
-          Fetch.
-        </p>
+        <p>Use this URL in React, HTML or a Fetch request.</p>
         <div className="address">
           <b>POST</b>
           <code>{url}</code>
@@ -110,6 +114,16 @@ export function Endpoint({
             ))}
           </div>
           <Snippet key={language} code={samples[language]} />
+          {language === "React" && (
+            <p>
+              <a
+                className="textlink"
+                href="https://github.com/tarunbtw/open-forms/tree/main/packages/react"
+              >
+                Install the React package from source <ArrowRight />
+              </a>
+            </p>
+          )}
           {language === "Fetch" && (
             <p>
               Retry with the same key.{" "}

@@ -646,3 +646,17 @@ html[data-keyboard] * {
   color: var(--accent);
   font-size: 14px;
 }
+@media (max-width: 540px) {
+  .examples .languages {
+    padding-inline: 4px 38px;
+    gap: 0;
+  }
+  .languages button {
+    padding-inline: clamp(4px, 1.7vw, 9px);
+    min-height: 40px;
+  }
+  .examples .snippet .copy {
+    right: 4px;
+    top: -44px;
+  }
+}

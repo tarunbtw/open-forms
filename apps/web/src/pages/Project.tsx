@@ -36,7 +36,7 @@ function About() {
   return (
     <>
       <p className="lead">
-        open-forms is an open-source backend for HTML forms.
+        open-forms is an open-source backend for React and HTML forms.
       </p>
       <p>
         Define your fields and add the endpoint to your form. Valid replies
@@ -188,7 +188,7 @@ function Security() {
         </li>
       </ol>
       <p>
-        <a href={repo + "#https-deployments"}>
+        <a href={repo + "/blob/main/docs/setup.md#https-deployments"}>
           Deployment instructions <ArrowUpRight />
         </a>
       </p>

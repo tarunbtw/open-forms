@@ -42,12 +42,35 @@ export function Snippet({ code }: { code: string }) {
   );
 }
 const endpoint = API_BASE_URL + "/v1/f/YOUR_FORM_ID";
+export function reactExample(
+  url: string,
+  fields = ['<input type="email" name="email" required />'],
+) {
+  return `import { OpenForm } from "@open-forms/react";
+
+export function Signup() {
+  return (
+    <OpenForm endpoint="${url}">
+      {({ status, error }) => status === "success" ? (
+        <p role="status">Sent</p>
+      ) : (
+        <>
+${fields.map((field) => "          " + field).join("\n")}
+          <button disabled={status === "pending"}>Send</button>
+          {error && <p role="alert">{error.message}</p>}
+        </>
+      )}
+    </OpenForm>
+  );
+}`;
+}
 const samples = {
   HTML: `<form method="post"
   action="${endpoint}">
   <input type="email" name="email" required>
   <button>Join the waitlist</button>
 </form>`,
+  React: reactExample(endpoint),
   Fetch: `const url = "${endpoint}";
 const response = await fetch(url, {
   method: "POST",
@@ -89,11 +112,11 @@ export function Examples({ color = false }: { color?: boolean }) {
         ))}
       </div>
       <div className="snippet">
-        {Object.entries(samples).map(([key, code]) => (
-          <pre key={key} aria-hidden={language !== key}>
-            <code>{color ? highlight(code) : code}</code>
-          </pre>
-        ))}
+        <pre key={"code-" + language} aria-hidden="false">
+          <code>
+            {color ? highlight(samples[language]) : samples[language]}
+          </code>
+        </pre>
         <CopyButton
           key={language}
           text={samples[language]}

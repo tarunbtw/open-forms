@@ -1,25 +1,60 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 228" role="img" aria-labelledby="title">
-  <title id="title">open-forms request flow</title>
-  <rect width="920" height="228" rx="16" fill="#faf8f2"/>
-  <g fill="#fffefa" stroke="#35312c" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
-    <path d="M31 24 Q113 21 198 24 L199 89 Q122 87 30 90 Z"/>
-    <path d="M30 138 Q112 140 199 137 L198 204 Q116 202 31 204 Z"/>
-    <path d="M298 78 L444 76 446 152 Q370 150 299 152 Z"/>
-    <path fill="#fbe5d7" stroke="#b64125" d="M510 76 Q598 78 691 75 L690 151 508 153 Z"/>
-    <path d="M755 83 V148 C756 170 889 169 889 147 V83 M755 83 C755 61 889 61 889 83 S755 104 755 83Z"/>
-    <path fill="none" d="M207 56 Q246 56 248 92 L248 114 H288 M206 171 Q248 172 248 137 L248 114 M278 107 L288 114 277 121 M454 114 L499 113 489 106 M499 113 L489 120 M700 113 L745 115 735 107 M745 115 L735 122"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="330" viewBox="0 0 1000 330" role="img" aria-labelledby="title desc">
+  <title id="title">open-forms hosted architecture</title>
+  <desc id="desc">React and HTML forms post to a public endpoint. The dashboard calls the private API with an owner session. Cloudflare Pages Functions proxy both paths to the Node service on Render. The service validates writes and authorizes reads against PostgreSQL on Neon.</desc>
+  <defs>
+    <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse">
+      <circle cx="8" cy="8" r=".8" fill="#ddd7ca"/>
+    </pattern>
+    <marker id="arrow" orient="auto" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" refX="10" refY="6">
+      <path d="m2 2 8 4-8 4" fill="none" stroke="#514e46" stroke-width="2" stroke-linejoin="round"/>
+    </marker>
+    <style>
+      text { font-family: system-ui, sans-serif; font-size: 16px; fill: #292820 }
+      .label { font: 600 13px ui-monospace, monospace; letter-spacing: 1.7px; fill: #716c61 }
+      .name { font-size: 19px; font-weight: 600; letter-spacing: -.55px }
+      .route { font: 15px ui-monospace, monospace; fill: #ac3e25 }
+      .note { font-size: 15px; fill: #59574e }
+    </style>
+  </defs>
+  <rect width="1000" height="330" rx="16" fill="#faf8f2"/>
+  <rect width="1000" height="330" rx="16" fill="url(#dots)"/>
+  <g fill="none" stroke="#514e46" stroke-width="1.9" stroke-linecap="round" marker-end="url(#arrow)">
+    <path d="M216 113H273"/><path d="M216 244H273"/>
+    <path d="M461 113H518"/><path d="M461 244H518"/>
+    <path d="M733 113H791"/><path d="M733 244H791"/>
   </g>
-  <g font-family="Chalkboard SE, Comic Sans MS, sans-serif" text-anchor="middle" font-size="20" fill="#282621">
-    <text x="115" y="52">html form</text>
-    <text x="115" y="166">dashboard</text>
-    <text x="372" y="108">proxy</text>
-    <text x="600" y="108" fill="#9f331b">node api</text>
-    <text x="822" y="134">postgresql</text>
-    <g font-size="15" fill="#635e55">
-      <text x="115" y="74">public writes</text>
-      <text x="115" y="188">owner session</text>
-      <text x="372" y="133">pages or caddy</text>
-      <text x="600" y="133">hono + better auth</text>
-    </g>
+  <g stroke="#b9b3a6" fill="#fffefa" stroke-width="1.5">
+    <rect x="26" y="63" width="190" height="100" rx="12"/>
+    <rect x="26" y="194" width="190" height="100" rx="12"/>
+    <rect x="277" y="63" width="184" height="231" rx="12"/>
+    <rect x="522" y="63" width="211" height="231" rx="12" fill="#fff0e6" stroke="#ce5737"/>
+    <rect x="795" y="63" width="179" height="231" rx="12"/>
+    <path d="M297 178h144M542 178h171M815 178h139" stroke-dasharray="4 5"/>
+  </g>
+  <g fill="none" stroke="#be492b" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M106 84h30v21h-30z M106 85l15 11 15-11"/>
+    <rect x="106" y="215" width="30" height="22" rx="3"/>
+    <path d="M106 222h30 M115 222v15"/>
+    <path d="M353 101h31l-6-6m6 6-6 6 M384 114h-31l6-6m-6 6 6 6"/>
+    <path d="m620 96-10 10 10 10m15-20 10 10-10 10m-4-24-7 28"/>
+    <ellipse cx="884" cy="96" rx="15" ry="5"/>
+    <path d="M869 96v19c0 7 30 7 30 0V96m-30 10c0 7 30 7 30 0"/>
+  </g>
+  <g text-anchor="middle">
+    <text x="121" y="39" class="label">CLIENTS</text>
+    <text x="369" y="39" class="label">CLOUDFLARE PAGES</text>
+    <text x="628" y="39" class="label">RENDER</text>
+    <text x="884" y="39" class="label">NEON</text>
+    <text x="121" y="137" class="name">React or HTML</text>
+    <text x="121" y="269" class="name">Dashboard</text>
+    <text x="369" y="148" class="name">Pages Functions</text>
+    <text x="369" y="216" class="route">POST /v1/f/:id</text>
+    <text x="369" y="258" class="route">/api/*</text>
+    <text x="628" y="148" class="name">Node.js + Hono</text>
+    <text x="628" y="216">Validate and save</text>
+    <text x="628" y="258">Check owner access</text>
+    <text x="884" y="148" class="name">PostgreSQL</text>
+    <text x="884" y="216">Versioned forms</text>
+    <text x="884" y="258">Submissions</text>
   </g>
 </svg>

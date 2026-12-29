@@ -121,7 +121,12 @@ export function Docs() {
             <Examples />
             <p>
               A standard HTML submission opens the JSON response in the browser.
-              Choose Fetch to show your own confirmation on the same page.
+              Use Fetch or the{" "}
+              <a href="https://github.com/tarunbtw/open-forms/tree/main/packages/react">
+                React component
+              </a>{" "}
+              to stay on the page. Install the React package from source before
+              using the example.
             </p>
             <p>
               The URL accepts public POST requests. Reading entries requires a
@@ -311,7 +316,7 @@ const response = await send();`}
             <h2>Run locally</h2>
             <p>
               For a local Docker setup, follow the{" "}
-              <a href="https://github.com/tarunbtw/open-forms#run-locally-with-docker-compose">
+              <a href="https://github.com/tarunbtw/open-forms#run-locally">
                 Compose guide
               </a>
               . It includes PostgreSQL and Mailpit. Keep the test inbox private.

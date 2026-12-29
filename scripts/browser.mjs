@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { createServer } from "node:http";
 import { getRequestListener } from "@hono/node-server";
 import { chromium, webkit, devices } from "playwright";
-import { createServer as vite } from "vite";
+import { build, createServer as vite } from "vite";
 import { createApp } from "../apps/api/src/app.ts";
 import { connect } from "../apps/api/src/db/client.ts";
 
@@ -46,7 +46,7 @@ try {
       },
     },
     null,
-    { forms: 1, submissions: 1, mail: 10 },
+    { forms: 1, submissions: 2, mail: 10 },
   );
   api.on("request", getRequestListener(app.fetch));
   process.chdir("apps/web");
@@ -65,8 +65,11 @@ try {
   await page.route("https://**/*", (route) => route.abort());
   const horizontalOverflow = () =>
     page.evaluate(() => {
-      const root = document.documentElement;
-      return root.scrollWidth - root.clientWidth;
+      const root = document.scrollingElement;
+      root.scrollLeft = root.scrollWidth;
+      const overflow = root.scrollLeft;
+      root.scrollLeft = 0;
+      return overflow;
     });
   const checkDialog = async (name) => {
     const dialog = page.getByRole("dialog", { name, exact: true });
@@ -99,6 +102,20 @@ try {
   await page.waitForURL(origin + "/");
   await page.locator(".hero").waitFor();
   assert.equal(await horizontalOverflow(), 0, "Home");
+  await page.evaluate(() => {
+    const wide = document.createElement("div");
+    wide.id = "overflow-probe";
+    wide.style.width = "150vw";
+    wide.style.height = "1px";
+    document.body.append(wide);
+  });
+  assert.ok(
+    (await horizontalOverflow()) > 0,
+    "Detect genuine horizontal scrolling",
+  );
+  await page.locator("#overflow-probe").evaluate((node) => node.remove());
+  await click("React");
+  assert.equal(await horizontalOverflow(), 0, "React example");
   await page.goto(origin + "/docs");
   await page.locator(".guide-index select").waitFor();
   assert.equal(await horizontalOverflow(), 0, "Docs");
@@ -150,6 +167,9 @@ try {
   await click("Create endpoint");
   const endpoint = await page.locator(".address code").innerText();
   assert.equal(new URL(endpoint).origin, process.env.VITE_API_URL);
+  await click("React");
+  const example = await page.locator(".snippet code").innerText();
+  await verifyReact(browser, origin, endpoint, example);
   await page
     .locator(".tabs")
     .getByRole("button", { name: "Test form" })
@@ -176,10 +196,12 @@ try {
   const entries = JSON.parse(
     await readFile(await (await download).path(), "utf8"),
   );
-  assert.equal(entries.length, 1);
-  assert.equal(entries[0].values.email, "alex@example.com");
+  assert.deepEqual(entries.map((entry) => entry.values.email).sort(), [
+    "alex@example.com",
+    "react@example.com",
+  ]);
   await page.goto(origin + "/dashboard");
-  await visible("Forms: 1/1 · Submissions this month: 1/1");
+  await visible("Forms: 1/1 · Submissions this month: 2/2");
   await page.getByText(/Monthly submission limit reached/).waitFor();
   assert.equal(await horizontalOverflow(), 0);
   await page.goto(origin + "/dashboard/new");
@@ -215,7 +237,7 @@ try {
     404,
   );
   console.log(
-    "Verified signup, submission, mobile inbox, export and deletion.",
+    "Verified signup, React validation and replay, submission, mobile inbox, export and deletion.",
   );
 } finally {
   await browser?.close();
@@ -228,4 +250,73 @@ try {
   } finally {
     await pool.end();
   }
+}
+
+async function verifyReact(browser, origin, endpoint, example) {
+  const entry = join(process.cwd(), "example.jsx");
+  const [bundle] = await build({
+    configFile: false,
+    logLevel: "error",
+    define: { "process.env.NODE_ENV": '"development"' },
+    plugins: [
+      {
+        name: "dashboard-example",
+        resolveId(id) {
+          if (id === entry) return entry;
+        },
+        load(id) {
+          if (id === entry)
+            return `import React from "react";
+          import { createRoot } from "react-dom/client";
+          ${example}
+          createRoot(document.getElementById("root")).render(<Signup />);`;
+        },
+      },
+    ],
+    build: {
+      write: false,
+      lib: { entry, formats: ["es"], fileName: "example" },
+    },
+  });
+  const client = await browser.newPage();
+  client.setDefaultTimeout(10000);
+  await client.goto(origin + "/@vite/client");
+  await client.setContent('<div id="root"></div>');
+  await client.evaluate(() => {
+    const send = window.fetch.bind(window);
+    let drop = true;
+    window.fetch = async (...args) => {
+      const response = await send(...args);
+      if (drop && response.status === 201) {
+        drop = false;
+        throw Error("Lost response");
+      }
+      return response;
+    };
+  });
+  await client.addScriptTag({ type: "module", content: bundle.output[0].code });
+  const input = client.locator("input");
+  const button = client.getByRole("button", { name: "Send" });
+  const post = () =>
+    client.waitForResponse(
+      (r) => r.url() === endpoint && r.request().method() === "POST",
+    );
+  await input.fill("bad@address");
+  const invalid = post();
+  await button.click();
+  assert.equal((await invalid).status(), 422);
+  await client.getByRole("alert").waitFor();
+  await input.fill("react@example.com");
+  const first = post();
+  await button.click();
+  const original = await first;
+  assert.equal(original.status(), 201);
+  await client.getByText(/Could not confirm submission/).waitFor();
+  const retry = post();
+  await button.click();
+  const replay = await retry;
+  assert.equal(replay.headers()["idempotency-replayed"], "true");
+  assert.deepEqual(await replay.json(), await original.json());
+  await client.getByText("Sent", { exact: true }).waitFor();
+  await client.close();
 }
